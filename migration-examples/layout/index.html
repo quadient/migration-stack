@@ -729,6 +729,11 @@
             color: var(--muted);
         }
 
+        .insp-content-list .geometry {
+            display: block;
+            font-size: 11px;
+        }
+
         .insp-checks {
             display: flex;
             flex-direction: column;
@@ -1354,6 +1359,31 @@
             padding: 1px 5px;
             font-size: 12px;
         }
+
+        /* A confirmation in the page instead of the browser's confirm(), which adds a title naming the page's origin. */
+        .confirm-dialog {
+            max-width: 420px;
+            padding: 18px 20px 14px;
+            border: 1px solid var(--q-line);
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+            color: var(--q-graphite);
+        }
+
+        .confirm-dialog::backdrop {
+            background: rgba(55, 65, 81, 0.25);
+        }
+
+        .confirm-dialog p {
+            margin: 0 0 16px;
+            line-height: 1.5;
+        }
+
+        .confirm-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
     </style>
 </head>
 <body>
@@ -1387,7 +1417,7 @@
             </label>
             <div class="pop-sep"></div>
             <div class="pop-summary" id="decision-summary"></div>
-            <button id="recalculate-all" disabled>Recalculate all</button>
+            <button id="recalculate-all" disabled>Force proposal</button>
         </div>
     </div>
     <div class="status" id="status"></div>
@@ -1397,6 +1427,16 @@
     </label>
     <button id="toggle-inspector" class="icon-btn" title="Show or hide the inspector"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><line x1="10" y1="2.5" x2="10" y2="13.5"/></svg></button>
 </div>
+
+<dialog class="confirm-dialog" id="confirm-dialog">
+    <form method="dialog">
+        <p id="confirm-message"></p>
+        <div class="confirm-actions">
+            <button value="cancel">Cancel</button>
+            <button value="ok" class="primary" id="confirm-ok">OK</button>
+        </div>
+    </form>
+</dialog>
 
 <div id="app" hidden>
     <div class="app-main">
@@ -1730,6 +1770,46 @@ const NO_SIZE_COLOR = "#d33";
 let svgDefCounter = 0;
 
 const PAD = 10;
+
+/** Font sizes (px) of the texts on a page drawing at the default card size; they grow with the card size. */
+const AREA_LABEL_PX = 8.5;
+const BASE_LABEL_PX = 8;
+const DYNAMIC_MARK_PX = 10;
+/** The card size (px) the font sizes are for, and the smallest share of them on small cards. */
+const DEFAULT_CARD_PX = 400;
+const MIN_TEXT_SCALE = 0.8;
+/** Labels are cut to this many characters (ending with "…"); shorter ones may run over neighbouring areas. */
+const MAX_LABEL_CHARS = 40;
+
+/**
+ * @param {string} text
+ * @returns {string} the text, cut to MAX_LABEL_CHARS from its start
+ */
+function shortLabel(text) {
+    return text.length > MAX_LABEL_CHARS ? text.slice(0, MAX_LABEL_CHARS - 1) + "…" : text;
+}
+/** Marks after a label: the area grows with its content, the area's flow continues on the next page. */
+const DYNAMIC_HEIGHT_MARK = "↕";
+const FLOW_TO_NEXT_PAGE_MARK = "↪";
+
+/**
+ * The marks of an area or base area in their order: flows to the next page, then dynamic height.
+ * @param {{dynamicHeight: boolean, flowToNextPage: boolean}} area
+ * @returns {string[]}
+ */
+function areaMarks(area) {
+    return [area.flowToNextPage ? FLOW_TO_NEXT_PAGE_MARK : "", area.dynamicHeight ? DYNAMIC_HEIGHT_MARK : ""].filter(Boolean);
+}
+
+/**
+ * Reads a boolean cell like the import does: "true" in any case (Excel writes "TRUE"), with
+ * surrounding whitespace; anything else is false.
+ * @param {string|undefined} value
+ * @returns {boolean}
+ */
+function parseCsvBool(value) {
+    return (value ?? "").trim().toLowerCase() === "true";
+}
 
 /** Characters (and the whitespace around them) not allowed in Inspire object names. */
 const INSPIRE_ILLEGAL_NAME_CHARS = /\s*:+\s*/g;
@@ -2120,8 +2200,8 @@ function buildLayoutData(doc) {
             return {
                 area: {
                     x, y, w, h,
-                    flowToNextPage: col(row, 'flowToNextPage') === 'true',
-                    dynamicHeight: col(row, 'dynamicHeight') === 'true',
+                    flowToNextPage: parseCsvBool(col(row, 'flowToNextPage')),
+                    dynamicHeight: parseCsvBool(col(row, 'dynamicHeight')),
                     interactiveFlowName: col(row, 'interactiveFlowName') || '',
                     areaName: col(row, 'areaName') || '',
                     contentPreview: col(row, 'contentPreview') || '',
@@ -2975,7 +3055,7 @@ function findSharedPageConflicts(baseTemplates, data) {
 // ─── 8. Decisions ────────────────────────────────────────────────────────────────────────────────
 //
 // The user's manual decisions (see Decisions): each edit records one and renders again; each can be
-// reverted on its own or all at once with Recalculate all.
+// reverted on its own or all at once with Force proposal.
 
 /**
  * Sets (or with null, or the bounding box itself, removes) the user's position of a base area.
@@ -3198,8 +3278,8 @@ function fixGroup(group) {
  * group back.
  * @param {TemplateGroup} group
  */
-function unlockGroup(group) {
-    if (!group.matchesComputed && !confirm("Unfreeze this group? Threshold and strategy group its templates or pages differently, so freezing it again will not bring this group back.")) return;
+async function unlockGroup(group) {
+    if (!group.matchesComputed && !await confirmAction("Unfreeze this group? Threshold and strategy group its templates or pages differently, so freezing it again will not bring this group back.", "Unfreeze")) return;
     decisions.lockedGroups = decisions.lockedGroups.filter(locked => locked !== group.locked);
     if (currentData) render(currentData);
 }
@@ -3413,11 +3493,29 @@ function resetAssignments(pageIndex) {
     if (currentData) render(currentData);
 }
 
+/**
+ * Asks to confirm an action in a dialog of the page (the browser's confirm() shows the page's
+ * origin as its title).
+ * @param {string} message
+ * @param {string} okLabel the label of the confirming button, naming the action
+ * @returns {Promise<boolean>}
+ */
+function confirmAction(message, okLabel) {
+    const dialog = /** @type {HTMLDialogElement} */ (document.getElementById("confirm-dialog"));
+    const ok = /** @type {HTMLButtonElement} */ (document.getElementById("confirm-ok"));
+    /** @type {HTMLElement} */ (document.getElementById("confirm-message")).textContent = message;
+    ok.textContent = okLabel;
+    dialog.returnValue = "";
+    dialog.showModal();
+    ok.focus();
+    return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), {once: true}));
+}
+
 /** Discards every manual decision, so the whole proposal is computed again. */
-function recalculateAll() {
+async function recalculateAll() {
     const {manual} = describeDecisions();
     if (!currentData || !manual) return;
-    if (!confirm(`Discard all ${manual} manual decision(s) (frozen groups, pinned representatives, merged/split areas, names, positions, area settings, reassigned areas) and use the computed proposal?`)) return;
+    if (!await confirmAction(`Discard all ${manual} manual decision(s) (frozen groups, pinned representatives, merged/split areas, names, positions, area settings, reassigned areas) and use the computed proposal?`, "Force proposal")) return;
     decisions = emptyDecisions();
     uiState.areaSelection = null;
     render(currentData);
@@ -3468,8 +3566,8 @@ function parseLoadedBaseTemplates(doc) {
             flowName: get(row, "interactiveFlowName"),
             position: {x, y, w, h},
             areaName: get(row, "areaName"),
-            flowToNextPage: get(row, "flowToNextPage") === "true",
-            dynamicHeight: get(row, "dynamicHeight") === "true",
+            flowToNextPage: parseCsvBool(get(row, "flowToNextPage")),
+            dynamicHeight: parseCsvBool(get(row, "dynamicHeight")),
         });
     });
     return [...byId.values()].map(template => ({
@@ -3938,18 +4036,20 @@ async function saveCsv() {
 //
 // The list of base templates (template groups) with their base pages (page groups).
 
-/** Shows the number of manual decisions, and how many differ from the computation, on the Recalculate all button. */
+/** Shows the number of manual decisions, and how many differ from the computation, on the Force proposal button. */
 function renderDecisionSummary() {
     const {manual, differing} = describeDecisions();
     recalculateAllBtn.disabled = manual === 0;
-    recalculateAllBtn.textContent = manual ? `Recalculate all (${manual})` : "Recalculate all";
+    recalculateAllBtn.textContent = manual ? `Force proposal (${manual})` : "Force proposal";
     recalculateAllBtn.classList.toggle("differs", differing > 0);
     undoBtn.disabled = !undoStack.length;
     redoBtn.disabled = !redoStack.length;
     recalculateAllBtn.title = manual
         ? `${manual} manual decision(s), ${differing} of them differ from what the computation proposes now.\n`
-            + "Click to discard all of them and use the computed proposal."
-        : "No manual decisions: everything shown is computed.";
+            + "Click to discard all of them and use the computed proposal.\n"
+            + "Changes of the threshold or strategy apply without it."
+        : "No manual decisions: everything shown is computed.\n"
+            + "Changes of the threshold or strategy apply without it.";
     const summary = manual
         ? `${manual} manual decision(s)${differing ? `, ${differing} differing from the computed proposal` : ""}.`
         : "No manual decisions: everything shown is computed.";
@@ -4353,6 +4453,9 @@ function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClic
     const scale = (settings.canvasW - 2 * PAD) / Math.max(maxX2, 210);
     const svgH = Math.ceil(maxY2 * scale + 2 * PAD);
     const svg = svgEl("svg", {width: settings.canvasW, height: svgH, class: "page-svg" + (onAreaClick ? " selectable" : "")});
+    // Texts grow with the card size, so a larger card is also easier to read.
+    const textScale = Math.max(MIN_TEXT_SCALE, settings.canvasW / DEFAULT_CARD_PX);
+    const areaFont = AREA_LABEL_PX * textScale, baseFont = BASE_LABEL_PX * textScale, markFont = DYNAMIC_MARK_PX * textScale;
     if (onAreaClick) {
         // Clicks on an area select it; clicks anywhere else on the drawing clear the selection.
         svg.addEventListener("click", e => {
@@ -4393,7 +4496,9 @@ function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClic
             x: gx, y: gy, width: gw, height: gh,
             fill: "transparent", stroke: "none", "pointer-events": "all"
         });
-        bg.appendChild(svgTitle(baseAreaTip(baseIndex)));
+        bg.appendChild(svgTitle(baseAreaTip(baseIndex)
+            + (baseArea.dynamicHeight ? `\n${DYNAMIC_HEIGHT_MARK} Dynamic height: grows with its content` : "")
+            + (baseArea.flowToNextPage ? `\n${FLOW_TO_NEXT_PAGE_MARK} Flows to the next page` : "")));
         svg.appendChild(bg);
 
         const border = svgEl("rect", {
@@ -4408,11 +4513,13 @@ function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClic
         // there, so it goes inside the frame's top-right corner (the area's own label is top-left).
         const labelInside = gap.top < FRAME_GAP;
         const label = svgEl("text", {
-            x: labelInside ? gx + gw - 3 : gx + 2, y: labelInside ? gy + 9 : gy - 2,
+            x: labelInside ? gx + gw - 3 : gx + 2, y: labelInside ? gy + 2 + baseFont : gy - 2,
             "text-anchor": labelInside ? "end" : "start",
-            "font-size": 7, fill: color, "font-weight": "bold", "pointer-events": "none"
+            "font-size": baseFont, fill: color, "font-weight": "bold", "pointer-events": "none",
+            stroke: "#fff", "stroke-width": 2.5, "stroke-opacity": 0.85, "stroke-linejoin": "round", "paint-order": "stroke"
         });
-        label.textContent = (baseArea.flowName.length > 28 ? baseArea.flowName.slice(0, 28) : baseArea.flowName) + (baseArea.dynamicHeight ? " ↕" : "");
+        const marks = areaMarks(baseArea).join(" ");
+        label.textContent = shortLabel(baseArea.flowName) + (marks ? " " + marks : "");
         svg.appendChild(label);
     });
 
@@ -4430,7 +4537,8 @@ function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClic
 
         // Short: what the area is and where it goes; select it to see the rest in the inspector.
         const baseIndex = baseAreaByArea[i];
-        const tip = (areaLabel(a) || `area_${i}`) + (baseIndex != null ? `\n→ ${baseAreaTip(baseIndex)}` : "");
+        const tip = (areaLabel(a) || `area_${i}`) + (baseIndex != null ? `\n→ ${baseAreaTip(baseIndex)}` : "")
+            + (a.flowToNextPage ? `\n${FLOW_TO_NEXT_PAGE_MARK} Flows to the next page` : "");
 
         const rect = svgEl("rect", {
             x: rx, y: ry, width: rw, height: rh,
@@ -4445,16 +4553,30 @@ function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClic
         svg.appendChild(rect);
         if (isSelected) drawSelectionMark(svg, rx, ry, rw, rh);
 
-        if (rw > 12 && rh > 8) {
-            const name = areaLabel(a) || `area_${i}`;
-            const txt = svgEl("text", {x: rx + 2, y: ry + 9, "font-size": 6.5, fill: "#222", "pointer-events": "none"});
-            txt.textContent = name.length > 28 ? name.slice(-28) : name;
+        if (rw > 12 && rh > areaFont + 2) {
+            // A light halo keeps the texts readable over the fill, borders and other labels.
+            const halo = {stroke: "#fff", "stroke-width": 2.5, "stroke-opacity": 0.7, "stroke-linejoin": "round", "paint-order": "stroke", "pointer-events": "none"};
+            const nameY = ry + 1.5 + areaFont * 0.9;
+            const txt = svgEl("text", {x: rx + 2.5, y: nameY, "font-size": areaFont, fill: "#222", ...halo});
+            txt.textContent = areaLabel(a) || `area_${i}`;
+            // The marks go under the name, one per line, so they never meet the base area label (at
+            // the top) or the selection badge (bottom-right); those not fitting the area's height
+            // follow the name on its line.
+            const marks = areaMarks(a);
+            const lineHeight = markFont * 1.1;
+            const below = marks.filter((_, k) => areaFont + 2 + (k + 1) * lineHeight <= rh);
+            const inline = marks.slice(below.length);
+            if (inline.length) {
+                const tspan = svgEl("tspan", {fill: color, "font-weight": "bold"});
+                tspan.textContent = " " + inline.join(" ");
+                txt.appendChild(tspan);
+            }
             svg.appendChild(txt);
-        }
-        if (a.dynamicHeight && rw > 12) {
-            const mark = svgEl("text", {x: rx + rw - 2, y: ry + 9, "text-anchor": "end", "font-size": 8, fill: color, "font-weight": "bold", "pointer-events": "none"});
-            mark.textContent = "↕";
-            svg.appendChild(mark);
+            below.forEach((mark, k) => {
+                const markText = svgEl("text", {x: rx + 2.5, y: nameY + (k + 1) * lineHeight, "font-size": markFont, fill: color, "font-weight": "bold", ...halo});
+                markText.textContent = mark;
+                svg.appendChild(markText);
+            });
         }
     });
 
@@ -4851,16 +4973,16 @@ function svgDim(mm, scale) {
 }
 
 /**
- * Label for an area: its name when available, otherwise the first content preview chunk.
+ * Label for an area: its name when available, otherwise the first content preview chunk without
+ * its kind ("docRef: ", "par: "), which would take the room of what tells the areas apart.
  * @param {AreaEntry} area
  * @returns {string}
  */
 function areaLabel(area) {
-    if (area.areaName) return area.areaName.slice(0, 40);
+    if (area.areaName) return shortLabel(area.areaName);
     const preview = area.contentPreview;
     if (!preview) return "";
-    const firstChunk = preview.split(";")[0];
-    return firstChunk.slice(0, 40);
+    return shortLabel(preview.split(";")[0].replace(/^\s*\w+:\s*/, ""));
 }
 
 // ─── 13. Inspector ───────────────────────────────────────────────────────────────────────────────
@@ -5284,7 +5406,42 @@ function renderAreaInspector(pageIndex, selected) {
         ]),
         inspectorPositionFields(area),
         inspectorContent(pageIndex, selected),
+        inspectorComposition(pageIndex, area, selected),
     );
+}
+
+/**
+ * The areas of the representative a base area is made of, with their positions: a small area can
+ * keep a base area large, which is hard to see on the drawing. The selected ones are in bold.
+ * @param {number} pageIndex the representative
+ * @param {BaseAreaModel} area
+ * @param {Set<number>} selected
+ * @returns {HTMLElement}
+ */
+function inspectorComposition(pageIndex, area, selected) {
+    const page = currentData.pages[pageIndex];
+    const block = document.createElement("div");
+    block.className = "insp-content";
+    const label = document.createElement("span");
+    label.className = "insp-label";
+    label.textContent = `Made of ${area.areaIndices.length} area${area.areaIndices.length === 1 ? "" : "s"}`;
+    block.appendChild(label);
+    const list = document.createElement("ul");
+    list.className = "insp-content-list";
+    [...area.areaIndices].sort((m, n) => page.areas[m].y - page.areas[n].y || page.areas[m].x - page.areas[n].x).forEach(areaIndex => {
+        const a = page.areas[areaIndex];
+        const li = document.createElement("li");
+        const name = document.createElement("span");
+        name.textContent = areaLabel(a) || `Area ${areaIndex + 1}`;
+        if (selected.has(areaIndex)) name.style.fontWeight = "600";
+        const geometry = document.createElement("span");
+        geometry.className = "kind geometry";
+        geometry.textContent = `${roundTo(a.w, 1)} × ${roundTo(a.h, 1)} mm at ${roundTo(a.x, 1)}, ${roundTo(a.y, 1)}`;
+        li.append(name, geometry);
+        list.appendChild(li);
+    });
+    block.appendChild(list);
+    return block;
 }
 
 // ─── 14. Drag and drop ───────────────────────────────────────────────────────────────────────────
@@ -5612,6 +5769,8 @@ document.querySelectorAll("input[type='range']").forEach(input => {
 });
 
 document.addEventListener("keydown", e => {
+    // While a confirmation is open, its keys (Enter, Esc) belong to it; nothing else may change the decisions.
+    if (/** @type {HTMLDialogElement} */ (document.getElementById("confirm-dialog")).open) return;
     // Keys typed into a field (or used by a slider) belong to it.
     const typing = e.target instanceof HTMLElement && e.target.closest("input, select, textarea, [contenteditable]");
     if (typing) return;
