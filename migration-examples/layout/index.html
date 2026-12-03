@@ -5,53 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Layout Analysis</title>
     <style>
-        /* ===== Quadient theme (inlined from the quadient-style skill; keep it inline) ===== */
-        /* =====================================================================
-           Quadient Brand Theme  —  v2026.0
-           Synced from: Quadient Global Brand Guidelines | 2026
-           ---------------------------------------------------------------------
-           Self-contained theme for Quadient HTML artifacts (reports, slides,
-           summaries). INLINE this into an artifact's <style> — do not <link> it:
-           these artifacts must survive print-to-PDF, email, offline/air-gapped
-           transfer, and restrictive artifact content-security policies (CSPs), none of which tolerate an
-           external stylesheet.
-
-           Brand rules encoded here:
-             • Grey (q-graphite) is dominant. Orange is an ACCENT, never body text.
-             • Orange text/links use the WCAG-safe #CC3400; #FF4200 is for bars,
-               fills, numerals and large display only.
-             • No ALL-CAPS headings/subheads; minimal letter-spacing.
-             • Secondary violet/blue are available but must not compete with orange.
-             • The Quadient logo is NEVER recreated in CSS/SVG — drop the official
-               asset into .q-logo-slot. See the logo note near the end of this file.
-           ===================================================================== */
-
         :root {
-          /* ---- Primary ---- */
-          --q-orange:      #FF4200;   /* accent: bars, fills, numerals, large display */
+          --q-orange:      #FF4200;
           --q-orange-ink:  #CC3400;   /* orange as TEXT / links — AA on white */
-          --q-orange-soft: #fff0eb;   /* orange-tinted callout background */
-          --q-orange-line: #ffd0c0;   /* orange-tinted border */
+          --q-orange-soft: #fff0eb;
+          --q-orange-line: #ffd0c0;
 
-          /* ---- Graphite / greys (dominant) ---- */
-          --q-graphite:    #374151;   /* primary text + dark grounds */
-          --q-muted:       #5c6371;   /* secondary text */
-          --q-line:        #d1d5db;   /* borders */
-          --q-line-soft:   #eceef1;   /* hairlines */
-          --q-panel:       #f0f1f3;   /* light grey panel / sidebar */
+          --q-graphite:    #374151;
+          --q-muted:       #5c6371;
+          --q-line:        #d1d5db;
+          --q-line-soft:   #eceef1;
+          --q-panel:       #f0f1f3;
           --q-code-bg:     #f5f7f8;
           --q-page:        #ffffff;
 
-          /* ---- Secondary (optional; ≤20-30%, never competing with orange) ---- */
           --q-violet:      #7536f0;
           --q-blue:        #05b9f0;
 
-          /* ---- Status ---- */
           --q-ok:   #2e7d32;  --q-ok-soft:   #e8f3e9;
           --q-fail: #b3261e;  --q-fail-soft: #fbeae9;
           --q-warn: #8a6d1a;  --q-warn-soft: #fdf7e3;
 
-          /* ---- Type ---- */
           --q-font-head: "Montserrat", "Calibri", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
           --q-font-body: "Quicksand", "Calibri", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
           --q-font-mono: "SF Mono", "Consolas", "Courier New", monospace;
@@ -63,8 +37,8 @@
           font-family: var(--q-font-body);
           color: var(--q-graphite);
           background: var(--q-page);
-          line-height: 1.55;          /* brand: ~1.5 for body copy */
-          font-size: 16px;            /* brand: 16px base, 1.25 modular ratio */
+          line-height: 1.55;
+          font-size: 16px;
           margin: 0;
         }
 
@@ -74,9 +48,6 @@
           padding: 44px 48px 64px;
         }
 
-        /* ---- Headings ---------------------------------------------------------
-           h1 carries the signature Quadient orange left-bar. Headings are graphite,
-           set in the display font, sentence case (never ALL-CAPS).                */
         h1, h2, h3, h4 { font-family: var(--q-font-head); color: var(--q-graphite); }
 
         h1 {
@@ -85,7 +56,7 @@
           font-weight: 700;
           margin: 0 0 8px;
           padding-left: 18px;
-          border-left: 6px solid var(--q-orange);   /* signature motif */
+          border-left: 6px solid var(--q-orange);
         }
 
         h2 {
@@ -95,7 +66,7 @@
           padding-bottom: 6px;
           border-bottom: 1px solid var(--q-line);
         }
-        h2 .q-num {                    /* section numeral */
+        h2 .q-num {
           display: inline-block;
           color: var(--q-orange);
           font-weight: 800;
@@ -106,13 +77,12 @@
 
         p { margin: 10px 0; }
 
-        /* ---- Masthead --------------------------------------------------------- */
         .q-masthead {
           border-bottom: 2px solid var(--q-line);
           padding-bottom: 20px;
           margin-bottom: 8px;
         }
-        .q-eyebrow {                   /* sentence case, minimal tracking (brand) */
+        .q-eyebrow {
           font-size: 12.5px;
           font-weight: 700;
           letter-spacing: 0.01em;
@@ -121,7 +91,6 @@
         }
         .q-subtitle { color: var(--q-muted); font-size: 15.5px; margin: 6px 0 0; }
 
-        /* ---- Meta grid -------------------------------------------------------- */
         .q-meta-grid {
           display: grid;
           grid-template-columns: repeat(4, 1fr);
@@ -135,7 +104,7 @@
           border-right: 1px solid var(--q-line-soft);
         }
         .q-meta-grid > div:last-child { border-right: none; }
-        .q-meta-grid .k {              /* sentence case, no uppercase transform */
+        .q-meta-grid .k {
           font-size: 11.5px;
           color: var(--q-muted);
           font-weight: 700;
@@ -143,7 +112,6 @@
         }
         .q-meta-grid .v { font-size: 14.5px; font-weight: 600; }
 
-        /* ---- Callouts --------------------------------------------------------- */
         .q-callout {
           background: var(--q-orange-soft);
           border: 1px solid var(--q-orange-line);
@@ -156,9 +124,8 @@
         .q-callout p:last-child  { margin-bottom: 0; }
         .q-callout.warn { background: var(--q-warn-soft); border-color: #ecd9a0; border-left-color: var(--q-warn); }
         .q-callout.fail { background: var(--q-fail-soft); border-color: #f0c8c5; border-left-color: var(--q-fail); }
-        .q-callout.info { background: #e7f7fe; border-color: #bfe8fb; border-left-color: var(--q-blue); }  /* optional (q-blue) */
+        .q-callout.info { background: #e7f7fe; border-color: #bfe8fb; border-left-color: var(--q-blue); }
 
-        /* ---- Stat tiles ------------------------------------------------------- */
         .q-stat-row {
           display: grid;
           grid-template-columns: repeat(4, 1fr);
@@ -177,9 +144,8 @@
         .q-stat.fail   .big { color: var(--q-fail); }
         .q-stat.accent .big { color: var(--q-orange-ink); }   /* orange-as-text → a11y variant */
 
-        /* ---- Tables ----------------------------------------------------------- */
         table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
-        th {                          /* sentence case, no uppercase, tracking 0 */
+        th {
           text-align: left;
           background: var(--q-code-bg);
           border-bottom: 2px solid var(--q-line);
@@ -191,7 +157,6 @@
         td { padding: 8px 10px; border-bottom: 1px solid var(--q-line-soft); vertical-align: top; }
         tr:last-child td { border-bottom: none; }
 
-        /* ---- Pills ------------------------------------------------------------ */
         .q-pill {
           display: inline-block;
           font-size: 11px;
@@ -204,7 +169,6 @@
         .q-pill.fail { background: var(--q-fail-soft); color: var(--q-fail); }
         .q-pill.wait { background: #fff3d6;            color: var(--q-warn); }
 
-        /* ---- Flow diagram ----------------------------------------------------- */
         .q-flow { display: flex; align-items: stretch; margin: 18px 0; flex-wrap: wrap; }
         .q-node {
           flex: 1 1 150px;
@@ -219,7 +183,6 @@
         .q-node .desc  { font-size: 12.5px; color: var(--q-muted); }
         .q-arrow { align-self: center; color: var(--q-orange); font-weight: 800; font-size: 20px; padding: 0 10px; }
 
-        /* ---- Figures ---------------------------------------------------------- */
         figure { margin: 18px 0; border: 1px solid var(--q-line); border-radius: 6px; overflow: hidden; }
         figure img { width: 100%; display: block; }
         figcaption {
@@ -231,7 +194,6 @@
         }
         figcaption b { color: var(--q-graphite); }
 
-        /* ---- Inline code / mono ----------------------------------------------- */
         code, .q-mono { font-family: var(--q-font-mono); font-size: 12.5px; }
         code {
           background: var(--q-code-bg);
@@ -239,14 +201,11 @@
           border-radius: 3px;
         }
 
-        /* ---- Links ------------------------------------------------------------ */
         a { color: var(--q-orange-ink); }
 
-        /* ---- Lists ------------------------------------------------------------ */
         ul { margin: 10px 0; padding-left: 22px; }
         li { margin: 5px 0; }
 
-        /* ---- Footer / notes --------------------------------------------------- */
         .q-footer {
           margin-top: 42px;
           padding-top: 14px;
@@ -256,20 +215,14 @@
         }
         .q-note { font-size: 12.5px; color: var(--q-muted); font-style: italic; }
 
-        /* ---- Logo slot -------------------------------------------------------- */
-        /* The Quadient logo is an official asset and is NEVER recreated here.
-           Place the approved mark inside .q-logo-slot (e.g. <img>). Clear space is
-           reserved at ≥ half the icon height per the guidelines. Color logo on
-           white/black grounds only; use the white logo on orange/graphite grounds. */
         .q-logo-slot {
           display: inline-flex;
           align-items: center;
-          min-height: 42px;          /* ≈ brand minimum logo height */
-          padding: 12px;             /* clear space */
+          min-height: 42px;
+          padding: 12px;
         }
         .q-logo-slot img { height: 32px; width: auto; display: block; }
 
-        /* ---- Print ------------------------------------------------------------ */
         @media print {
           /* keep brand tints/fills when printing to PDF (browsers drop them by default) */
           * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -280,11 +233,7 @@
           body { font-size: 11pt; }
         }
         @page { margin: 14mm 12mm; }
-        /* ===== Layout analysis ===== */
-
-        /* The tool's tokens, mapped onto the Quadient theme above. Orange marks what is selected,
-           edited or decided; the area colors of the page drawings stay as they are (they tell
-           base areas apart). */
+        /* Tool-specific styles below; the rules above are the generic Quadient brand styles. */
         :root {
             --fg: var(--q-graphite);
             --muted: var(--q-muted);
@@ -308,7 +257,6 @@
             background: #fff;
         }
 
-        /* A fixed bar across the top; the page and the inspector start below it. */
         :root {
             --toolbar-height: 40px;
         }
@@ -391,8 +339,7 @@
             }
         }
 
-        /* Buttons: white with a grey border, graphite text. The hover and focus rules have no
-           specificity (:where), so buttons with their own styles (stars, freeze, …) keep them. */
+        /* :where() gives the hover and focus rules no specificity, so buttons with their own styles (stars, freeze, …) keep them. */
         button, input[type="file"] {
             padding: 8px 10px;
             border: 1px solid var(--q-line);
@@ -413,7 +360,7 @@
             outline-offset: 1px;
         }
 
-        /* The one main action: the darker brand orange, which keeps white text readable. */
+        /* The darker brand orange keeps white text readable. */
         button.primary {
             background: var(--q-orange-ink);
             border-color: var(--q-orange-ink);
@@ -444,13 +391,69 @@
             color: var(--q-ok);
         }
 
-        body.drag-over {
-            outline: 3px dashed var(--q-orange);
-            outline-offset: -12px;
+        .drop-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            background: rgba(55, 65, 81, 0.25);
+            pointer-events: none;
         }
 
-        /* Moving templates and pages between groups by drag and drop. Drop targets show only while
-           dragging. */
+        body.drag-over .drop-overlay {
+            display: flex;
+        }
+
+        .drop-card {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            max-width: 420px;
+            padding: 18px 24px;
+            border: 1px solid var(--q-line);
+            border-radius: 8px;
+            background: #fff;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+            text-align: center;
+        }
+
+        .drop-card strong {
+            font-size: 15px;
+        }
+
+        .drop-card span {
+            color: var(--muted);
+        }
+
+        .drop-card span:empty {
+            display: none;
+        }
+
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 60vh;
+            border: 2px dashed var(--q-line);
+            border-radius: 8px;
+            color: var(--muted);
+            text-align: center;
+            cursor: pointer;
+        }
+
+        .empty-state:hover {
+            border-color: var(--q-muted);
+        }
+
+        .empty-state strong {
+            color: var(--fg);
+            font-size: 15px;
+        }
+
         .template-tag[draggable="true"], .page-tag[draggable="true"] {
             cursor: grab;
         }
@@ -491,7 +494,6 @@
             color: var(--fg);
         }
 
-        /* Inspector: a full-height sidebar on the right; the page makes room for it when open. */
         :root {
             --inspector-width: 360px;
         }
@@ -690,7 +692,6 @@
             height: 26px;
         }
 
-        /* Read-only content preview of the selected areas, as in the CSV. */
         .insp-content {
             display: flex;
             flex-direction: column;
@@ -753,7 +754,6 @@
             accent-color: var(--q-orange-ink);
         }
 
-        /* A flag the user changed from the proposal; clicking it again goes back. */
         .insp-check.edited {
             color: var(--q-orange-ink);
         }
@@ -771,7 +771,6 @@
             background: var(--q-orange-soft);
         }
 
-        /* Template groups */
         .template-groups {
             list-style: none;
             margin: 0;
@@ -800,7 +799,6 @@
             gap: 4px 10px;
         }
 
-        /* Right side of the header: the closest-group hint and, behind a separator, the fix toggle. */
         .tg-side {
             margin-left: auto;
             display: flex;
@@ -819,8 +817,7 @@
             line-height: 18px;
         }
 
-        /* The templates / pages of a base template / base page: behind a separator, a label and the
-           tags, which wrap under each other, not under the label. */
+        /* The tags wrap under each other, not under the label. */
         .tg-templates, .page-labels {
             display: flex;
             align-items: flex-start;
@@ -853,7 +850,6 @@
             color: var(--fg);
         }
 
-        /* Pages of the template chip under the mouse. */
         .page-tag.highlight {
             background: var(--q-orange-soft);
         }
@@ -865,7 +861,6 @@
             flex-shrink: 0;
         }
 
-        /* "Base template" / "Base page" before a name, so newcomers see what each container is. */
         .kind-label {
             flex-shrink: 0;
             font-size: 10px;
@@ -891,9 +886,7 @@
             background: #fff;
         }
 
-        /* A name the tool proposed (derived), as opposed to one the user set. */
-        /* A name the tool proposed (derived), as opposed to one the user set: underlined dotted,
-           like the dashed frames of the computed base areas. */
+        /* A name the tool derived, not set by the user: dotted, like the dashed frames of computed base areas. */
         .derived {
             text-decoration: underline dotted #aaa;
             text-underline-offset: 3px;
@@ -942,7 +935,6 @@
             line-height: 20px;
         }
 
-        /* The name on its own line, shortened with "…" when long (the inspector shows it whole). */
         .pg-name {
             font-size: 12px;
             font-weight: 500;
@@ -958,6 +950,37 @@
             align-items: center;
             gap: 4px;
             flex-shrink: 0;
+        }
+
+        .result-summary {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px 18px;
+            margin-bottom: 12px;
+            padding: 8px 14px;
+            border: 1px solid var(--line);
+            border-left: 4px solid var(--q-orange);
+            border-radius: 6px;
+            background: var(--q-code-bg);
+        }
+
+        .result-summary .summary-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .result-summary .summary-sep {
+            color: var(--muted);
+        }
+
+        .similarity-score {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+            vertical-align: middle;
         }
 
         .cohesion-dot {
@@ -984,7 +1007,7 @@
             background: #d1d5db;
         }
 
-        /* Drag handle to reorder the base pages; an empty placeholder keeps the rows aligned. */
+        /* An empty placeholder instead of the drag handle keeps the rows aligned. */
         .pg-handle {
             width: 10px;
             flex-shrink: 0;
@@ -1041,7 +1064,10 @@
             display: flex;
         }
 
+        /* A column, so the footer stays at the bottom when a taller card next to it stretches the row. */
         .page-card {
+            display: flex;
+            flex-direction: column;
             border: 1px solid var(--line);
             border-radius: 8px;
             overflow: hidden;
@@ -1074,6 +1100,7 @@
 
         .page-card svg {
             display: block;
+            flex-shrink: 0;
             background: #fff;
         }
 
@@ -1087,6 +1114,8 @@
             align-items: center;
             gap: 4px;
             height: 28px;
+            flex-shrink: 0;
+            margin-top: auto;
             padding: 0 6px;
             border-top: 1px solid var(--line);
             background: var(--bg);
@@ -1222,7 +1251,6 @@
             margin: 0 4px;
         }
 
-        /* Proposal settings in a popover under their button. */
         .popover-anchor {
             position: relative;
         }
@@ -1243,7 +1271,7 @@
             color: var(--muted);
         }
 
-        /* The number of manual decisions; gold when some differ from the computed proposal. */
+        /* Gold when some decisions differ from the computed proposal. */
         .decision-badge {
             min-width: 16px;
             padding: 0 5px;
@@ -1336,7 +1364,6 @@
             align-self: flex-start;
         }
 
-        /* Page card size: a small zoom slider next to the inspector toggle. */
         .zoom-control {
             display: flex;
             align-items: center;
@@ -1404,12 +1431,12 @@
         <div class="popover" id="proposal-popover" hidden>
             <label class="pop-row" title="Similarity threshold for grouping pages and templates">
                 <span class="pop-label">Threshold</span>
-                <input type="range" id="threshold" min="0.10" max="0.95" step="0.01" value="0.60"/>
+                <input type="range" id="threshold" autocomplete="off" min="0.10" max="0.95" step="0.01" value="0.60"/>
                 <output id="threshold-out">0.60</output>
             </label>
             <label class="pop-row" title="Grouping linkage strategy">
                 <span class="pop-label">Strategy</span>
-                <select id="group-strategy">
+                <select id="group-strategy" autocomplete="off">
                     <option value="average" selected>Average</option>
                     <option value="single">Single (any pair)</option>
                     <option value="complete">Complete (all pairs)</option>
@@ -1423,7 +1450,7 @@
     <div class="status" id="status"></div>
     <label class="zoom-control" title="Page card size">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><line x1="10.4" y1="10.4" x2="14" y2="14"/></svg>
-        <input type="range" id="card-size" min="180" max="700" step="10" value="400"/>
+        <input type="range" id="card-size" autocomplete="off" min="180" max="700" step="10" value="400"/>
     </label>
     <button id="toggle-inspector" class="icon-btn" title="Show or hide the inspector"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><line x1="10" y1="2.5" x2="10" y2="13.5"/></svg></button>
 </div>
@@ -1438,8 +1465,22 @@
     </form>
 </dialog>
 
+<div class="drop-overlay" aria-hidden="true">
+    <div class="drop-card">
+        <strong>Drop the layout CSV to open it</strong>
+        <span id="drop-note"></span>
+    </div>
+</div>
+
+<div class="empty-state" id="empty-state" role="button" tabindex="0" title="Open a layout CSV">
+    <strong>Open a layout CSV</strong>
+    <span>Drop the CSV from Export Layout here, or click to choose it.</span>
+    <button type="button" tabindex="-1">Choose file…</button>
+</div>
+
 <div id="app" hidden>
     <div class="app-main">
+        <div class="result-summary" id="result-summary"></div>
         <ul class="template-groups" id="template-groups"></ul>
     </div>
 </div>
@@ -1452,8 +1493,6 @@
 // @ts-check
 
 // ─── 1. Types ────────────────────────────────────────────────────────────────────────────────────
-//
-// The shapes of the data, from the parsed CSV to the view model and the user's decisions.
 
 /**
  * @typedef {Object} LayoutData
@@ -1462,8 +1501,7 @@
  */
 
 /**
- * The loaded layout CSV, kept so it can be written back losslessly (including columns the viewer
- * doesn't use).
+ * Kept so the file can be written back losslessly, including columns the viewer doesn't use.
  * @typedef {Object} CsvDocument
  * @property {string[]} headers         header cells as in the file (incl. " (read-only)" suffixes)
  * @property {string[][]} standardRows  non-Base data rows, padded to the header length
@@ -1537,8 +1575,7 @@
  */
 
 /**
- * A candidate base template area: a cluster of nearby areas on a page (grouped by proximity)
- * that would become a single area/interactiveFlowName in a base template.
+ * A cluster of nearby areas on a page that would become one base area (one interactive flow).
  * @typedef {Object} BaseTemplateAreaDraft
  * @property {number[]} areaIndices
  * @property {Position} position
@@ -1581,7 +1618,6 @@
  */
 
 /**
- * Where a name comes from: set by the user, loaded from the file, or derived by the tool.
  * @typedef {"edited"|"loaded"|"derived"} NameSource
  */
 
@@ -1733,9 +1769,6 @@
  */
 
 // ─── 2. Constants and state ──────────────────────────────────────────────────────────────────────
-//
-// Drawing constants, the analysis settings, and the state of the loaded file, the computed model,
-// the user's decisions and the UI. Elements the code works with are looked up once here.
 
 /**
  * One color per base area of a base page; an area is drawn in the color of the base area it
@@ -1747,7 +1780,6 @@ const BASE_AREA_COLORS = [
     "#b6992d", "#b07aa1", "#d37295", "#9d7660", "#79706e",
 ];
 
-/** Areas that belong to no base area (the base page has no areas). */
 const NO_BASE_AREA_COLOR = "#999";
 
 /** Gap in px between a base area's frame and the areas it contains. */
@@ -1765,7 +1797,6 @@ const MOSTLY_COVERED = 0.5;
 const DYNAMIC_AREA_MIN_DRAWN_MM = 10;
 /** Drawn height (px) of a 0 mm area without a dynamic height: a thin bar that can still be clicked. */
 const ZERO_HEIGHT_BAR_PX = 4;
-/** Color of an area that has no size (0 mm high without a dynamic height). */
 const NO_SIZE_COLOR = "#d33";
 let svgDefCounter = 0;
 
@@ -1783,7 +1814,7 @@ const MAX_LABEL_CHARS = 40;
 
 /**
  * @param {string} text
- * @returns {string} the text, cut to MAX_LABEL_CHARS from its start
+ * @returns {string}
  */
 function shortLabel(text) {
     return text.length > MAX_LABEL_CHARS ? text.slice(0, MAX_LABEL_CHARS - 1) + "…" : text;
@@ -1793,7 +1824,6 @@ const DYNAMIC_HEIGHT_MARK = "↕";
 const FLOW_TO_NEXT_PAGE_MARK = "↪";
 
 /**
- * The marks of an area or base area in their order: flows to the next page, then dynamic height.
  * @param {{dynamicHeight: boolean, flowToNextPage: boolean}} area
  * @returns {string[]}
  */
@@ -1850,8 +1880,7 @@ let uiState = {
 };
 
 /**
- * Undo history: earlier states of the decisions (undo) and states undone (redo). Cleared when a
- * file is loaded.
+ * Undo history; cleared when a file is loaded.
  * @type {Decisions[]}
  */
 let undoStack = [];
@@ -1872,8 +1901,7 @@ const scheduleRender = debounce(() => { if (currentData) render(currentData); },
 
 const scheduleRefreshCards = debounce(refreshOpenPageGroups, 80);
 
-// The loaded CSV, kept alongside the parsed LayoutData so the file can be re-serialized
-// losslessly (including columns/rows the viewer doesn't otherwise use) for saving back to disk.
+// Kept so the file can be saved back losslessly (see CsvDocument).
 /** @type {CsvDocument|null} */
 let currentCsv = null;
 
@@ -1984,8 +2012,8 @@ function parseSizeMm(str) {
 }
 
 /**
- * Reads the layout CSV into a {@link CsvDocument}. "Base" rows are kept apart from the standard
- * rows: they restore the base templates on load and are regenerated from the model on export.
+ * "Base" rows are kept apart from the standard rows: they restore the base templates on load and
+ * are regenerated from the model on export.
  * @param {string} text
  * @param {string} fileName
  * @returns {CsvDocument}
@@ -2091,8 +2119,6 @@ function parseFlowNameFromPreview(contentPreview) {
 }
 
 // ─── 4. Layout data ──────────────────────────────────────────────────────────────────────────────
-//
-// Templates, pages and areas built from the standard rows, and the keys that identify them.
 
 /**
  * Computes containment for each area: the index of its smallest enclosing area, or null.
@@ -2466,7 +2492,6 @@ function computeTemplateGroups(data, templateLevel, pageMatrix, activeSettings, 
             locked,
         }))
         .filter(group => group.templateIndices.length);
-    // Templates outside the fixed groups are grouped among themselves.
     const lockedIndices = new Set(groups.flatMap(group => group.templateIndices));
     const free = templates.map((_, i) => i).filter(i => !lockedIndices.has(i));
     groupPages(free, templateLevel.matrix, activeSettings).forEach(templateIndices => groups.push({templateIndices, locked: null}));
@@ -2599,8 +2624,6 @@ function minPairScore(pageGroup, matrix) {
 }
 
 // ─── 6. Area drafts ──────────────────────────────────────────────────────────────────────────────
-//
-// The areas of a page grouped into drafts of base areas: by proximity, or as merged/split by the user.
 
 /**
  * Area drafts of every page: the user's area groups where the page has them, otherwise the
@@ -2618,7 +2641,6 @@ function effectiveAreaDrafts(data, analysis, decisions) {
 }
 
 /**
- * Merges the drafts that contain any of the selected areas into one draft.
  * @param {number[][]} areaGroups
  * @param {Set<number>} selected
  * @returns {number[][]}
@@ -2630,7 +2652,6 @@ function mergeAreaGroups(areaGroups, selected) {
 }
 
 /**
- * Takes the selected areas out of their drafts, each into a draft of its own.
  * @param {number[][]} areaGroups
  * @param {Set<number>} selected
  * @returns {number[][]}
@@ -3008,7 +3029,6 @@ function draftKey(pageKey, areaIndices) {
 }
 
 /**
- * Finds the base page (and its base template) a page belongs to.
  * @param {BaseTemplateModel[]} baseTemplates
  * @returns {Map<number, {baseTemplate: BaseTemplateModel, basePage: BaseTemplatePageModel}>}
  */
@@ -3208,7 +3228,6 @@ function editAreaGroups(pageIndex, operation) {
 }
 
 /**
- * Drops the user's area groups of a page, so the computed grouping applies again.
  * @param {number} pageIndex
  */
 function resetAreaGroups(pageIndex) {
@@ -3233,7 +3252,7 @@ function setRepresentative(basePage, pageIndex) {
 }
 
 /**
- * Takes the computed representative of a base page: removes the pins of its group.
+ * Removes the pins of the base page's group.
  * @param {BaseTemplatePageModel} basePage
  */
 function useComputedRepresentative(basePage) {
@@ -3264,7 +3283,6 @@ function describeDecisions() {
 }
 
 /**
- * Fixes a computed template group as it is, with its page groups.
  * @param {TemplateGroup} group
  */
 function fixGroup(group) {
@@ -3273,9 +3291,8 @@ function fixGroup(group) {
 }
 
 /**
- * Releases a fixed template group: its templates are grouped by threshold and strategy again.
- * Asks first when the computation groups them differently, as fixing again would not bring the
- * group back.
+ * Asks first when the computation groups the templates differently, as fixing again would not
+ * bring the group back.
  * @param {TemplateGroup} group
  */
 async function unlockGroup(group) {
@@ -3360,8 +3377,7 @@ function movePage(pageIndex, group, to) {
 }
 
 /**
- * Moves a base page before or after another one of its base template. The template group becomes a
- * fixed group with this order.
+ * The template group becomes a fixed group with this order.
  * @param {TemplateGroup} group
  * @param {PageGroup} moved
  * @param {PageGroup} target
@@ -3412,7 +3428,6 @@ function recordDecisions(dataChanged) {
 }
 
 /**
- * Brings back the decisions of the previous (undo) or the undone (redo) state.
  * @param {boolean} forward redo instead of undo
  */
 function stepHistory(forward) {
@@ -3478,7 +3493,6 @@ function assignAreas(basePage, pageIndex, areaIndices, baseIndex) {
 }
 
 /**
- * The keys of the assignments of a page's areas.
  * @param {number} pageIndex
  * @returns {string[]}
  */
@@ -3511,7 +3525,7 @@ function confirmAction(message, okLabel) {
     return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), {once: true}));
 }
 
-/** Discards every manual decision, so the whole proposal is computed again. */
+/** Discards every manual decision (the Force proposal button). */
 async function recalculateAll() {
     const {manual} = describeDecisions();
     if (!currentData || !manual) return;
@@ -3867,8 +3881,6 @@ function assignLoadedIdentity(templateGroups, identity) {
 }
 
 // ─── 10. Load and export ─────────────────────────────────────────────────────────────────────────
-//
-// Opening a CSV, and saving it back with the Base rows and the targets and flow names of the pages.
 
 /**
  * @param {File} file
@@ -3903,8 +3915,6 @@ function setStatus(message, kind) {
 }
 
 /**
- * Builds the "Base" CSV rows of the base templates and, per page, the baseTemplateTargetId and
- * interactiveFlowName of each of its areas.
  * @param {BaseTemplateModel[]} baseTemplates
  * @returns {{baseRows: Record<string, string>[], overridesByPageIndex: Map<number, {flowNames: string[], targetId: string}>}}
  *   baseRows are keyed by logical column name; missing columns are written empty
@@ -4033,10 +4043,8 @@ async function saveCsv() {
 }
 
 // ─── 11. List rendering ──────────────────────────────────────────────────────────────────────────
-//
-// The list of base templates (template groups) with their base pages (page groups).
 
-/** Shows the number of manual decisions, and how many differ from the computation, on the Force proposal button. */
+/** The count of manual decisions, and of those differing from the computation, on the Force proposal button. */
 function renderDecisionSummary() {
     const {manual, differing} = describeDecisions();
     recalculateAllBtn.disabled = manual === 0;
@@ -4061,7 +4069,6 @@ function renderDecisionSummary() {
     badge.title = summary;
 }
 
-// Hovering a template chip highlights the pages of that template.
 /** @param {Event} e @param {boolean} on */
 function highlightTemplatePages(e, on) {
     const chip = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest?.(".template-tag"));
@@ -4099,11 +4106,52 @@ function render(data, loaded = []) {
     currentBasePageByPage = indexBasePagesByPage(currentBaseTemplates);
 
     document.getElementById("app").hidden = false;
+    document.getElementById("empty-state")?.remove();
+    renderResultSummary(data);
     renderTemplateGroups(data);
     reopenPageGroups(uiState.openPageGroups);
     renderDecisionSummary();
     renderInspector();
     return report;
+}
+
+/**
+ * Read-only summary of the current result, manual decisions included: how many base templates the
+ * templates end up in, and how well their pages fit. A page's fit is its similarity to the
+ * representative (★) page of its base page, the number on its page card; a representative fits
+ * with 1. More base templates mean more representatives, so the fit rises as their number does.
+ * @param {LayoutData} data
+ */
+function renderResultSummary(data) {
+    const summaryEl = /** @type {HTMLElement} */ (document.getElementById("result-summary"));
+    const basePageCount = currentBaseTemplates.reduce((sum, baseTemplate) => sum + baseTemplate.pages.length, 0);
+    /** @type {{pageIndex: number, score: number}|null} */
+    let weakest = null;
+    let total = 0;
+    let count = 0;
+    currentBasePageByPage.forEach((_, pageIndex) => {
+        const score = similarityToRepresentative(pageIndex) ?? 1;
+        total += score;
+        count++;
+        if (score < 1 && (!weakest || score < weakest.score)) weakest = {pageIndex, score};
+    });
+    const fit = count ? total / count : 1;
+    const fitWord = {"cohesion-high": "good", "cohesion-mid": "average", "cohesion-low": "poor"}[cohesionClass(fit)] ?? "";
+    const plural = (/** @type {number} */ n, /** @type {string} */ word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    const sep = `<span class="summary-sep">·</span>`;
+
+    let html = `<span class="summary-item" title="${plural(basePageCount, "base page")} in total">`
+        + `<strong>${plural(currentBaseTemplates.length, "base template")}</strong> for ${plural(data.templates.length, "template")}</span>`
+        + sep
+        + `<span class="summary-item" title="Average similarity of the pages to the representative (★) page of their base page, the number on each page card. A representative page counts as 1.\nMore base templates fit better; fewer base templates fit worse.">`
+        + `Fit <span class="cohesion-dot ${cohesionClass(fit)}"></span><strong>${fit.toFixed(2)}</strong> ${fitWord}</span>`;
+    if (weakest) {
+        html += sep
+            + `<span class="summary-item" title="The page least similar to the representative page of its base page">`
+            + `Weakest page <span class="cohesion-dot ${cohesionClass(weakest.score)}"></span><strong>${weakest.score.toFixed(2)}</strong> `
+            + `${htmlEsc(pageTagLabel(data.pages[weakest.pageIndex]))}</span>`;
+    }
+    summaryEl.innerHTML = html;
 }
 
 /**
@@ -4159,11 +4207,9 @@ function renderLockMark(group, groupIndex) {
 }
 
 /**
- * A base template or base page name: taken from the loaded file, or derived from the
- * representative pages and then shown as a proposal; `source` says what it is derived from.
  * @param {string} name
  * @param {NameSource} nameSource
- * @param {string} source
+ * @param {string} source what a derived name is derived from
  * @param {string} className
  * @param {string} attributes extra HTML attributes (data-action etc.)
  * @returns {string}
@@ -4237,7 +4283,10 @@ function similarityToRepresentative(pageIndex) {
 function renderSimilarityHint(pageIndex) {
     const score = similarityToRepresentative(pageIndex);
     if (score == null) return "";
-    return `<span class="hint" title="Similarity to the representative page">${score.toFixed(2)}</span>`;
+    // The same dot and colors as the cohesion of the base page, so the number reads as a similarity.
+    const title = `Similarity to the representative (★) page: ${score.toFixed(2)}`;
+    return `<span class="similarity-score" title="${title}"><span class="cohesion-dot ${cohesionClass(score)}"></span>`
+        + `<span class="hint">${score.toFixed(2)}</span></span>`;
 }
 
 /**
@@ -4262,7 +4311,6 @@ function renderPageGroupRow(pageGroup, data, reorderable) {
             ? `<span class="pg-handle" draggable="true" title="Drag to change the order of the base pages">&#8801;</span>`
             : `<span class="pg-handle"></span>`)
         + `<span class="pg-expand-icon">&#9654;</span>`
-        // The label and the cohesion on the first line, the whole name below it (wrapped when long).
         + `<span class="pg-head"><span class="pg-head-top"><span class="kind-label">Base page</span>`
         + `<span class="pg-cohesion" title="${cohesionTitle}"><span class="cohesion-dot ${cohesionClass(cohesion)}"></span>`
         + (cohesion !== null ? `<span class="hint">${cohesion.toFixed(2)}</span>` : "")
@@ -4424,9 +4472,6 @@ function cohesionClass(score) {
 }
 
 // ─── 12. Page cards and areas ────────────────────────────────────────────────────────────────────
-//
-// The page cards of an opened base page: the page drawing with its areas and the base area frames,
-// area selection (merge/split) and the representative controls.
 
 /**
  * Draws a page: its areas and, as dashed frames, the base areas of its base page (on the
@@ -4453,11 +4498,9 @@ function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClic
     const scale = (settings.canvasW - 2 * PAD) / Math.max(maxX2, 210);
     const svgH = Math.ceil(maxY2 * scale + 2 * PAD);
     const svg = svgEl("svg", {width: settings.canvasW, height: svgH, class: "page-svg" + (onAreaClick ? " selectable" : "")});
-    // Texts grow with the card size, so a larger card is also easier to read.
     const textScale = Math.max(MIN_TEXT_SCALE, settings.canvasW / DEFAULT_CARD_PX);
     const areaFont = AREA_LABEL_PX * textScale, baseFont = BASE_LABEL_PX * textScale, markFont = DYNAMIC_MARK_PX * textScale;
     if (onAreaClick) {
-        // Clicks on an area select it; clicks anywhere else on the drawing clear the selection.
         svg.addEventListener("click", e => {
             const target = /** @type {Element} */ (e.target);
             const areaIndex = target.getAttribute("data-area-index");
@@ -4630,8 +4673,7 @@ function frameGaps(baseAreas, baseIndex, scale) {
 }
 
 /**
- * Marks a selected area: a blue halo just outside its border and a check badge in its bottom-right
- * corner. The area keeps its own colors, so it stays recognizable.
+ * The area keeps its own colors, so it stays recognizable.
  * @param {SVGElement} svg
  * @param {number} x
  * @param {number} y
@@ -4702,14 +4744,7 @@ function buildPageCard(pageIndex) {
     const base = currentBasePageByPage.get(pageIndex);
     const isRepresentative = base?.basePage.representativePageIndex === pageIndex;
     if (base) {
-        const score = similarityToRepresentative(pageIndex);
-        if (score != null) {
-            const hint = document.createElement("span");
-            hint.className = "hint";
-            hint.title = "Similarity to the representative page";
-            hint.textContent = score.toFixed(2);
-            header.appendChild(hint);
-        }
+        header.insertAdjacentHTML("beforeend", renderSimilarityHint(pageIndex));
         header.appendChild(buildRepresentativeButton(base.basePage, pageIndex));
         if (isRepresentative) wrap.classList.add("representative");
     }
@@ -4857,7 +4892,6 @@ function togglePageCards(rowEl) {
 }
 
 /**
- * Populates a .pg-cards container with page card elements.
  * @param {HTMLElement} preview
  * @param {number[]} indices
  */
@@ -5101,7 +5135,6 @@ function inspectorContent(pageIndex, areaIndices) {
         items.forEach(item => {
             const li = document.createElement("li");
             const colon = item.indexOf(": ");
-            // "par: …", "docRef: …": the kind of content in grey, then the text.
             if (colon > 0 && colon < 12) {
                 const kind = document.createElement("span");
                 kind.className = "kind";
@@ -5357,7 +5390,6 @@ function renderAssignmentInspector(pageIndex, selected) {
 }
 
 /**
- * The base page of a page and the base areas its selected areas belong to.
  * @param {number} pageIndex
  * @param {Set<number>} selected
  * @returns {{base: {baseTemplate: BaseTemplateModel, basePage: BaseTemplatePageModel}|undefined, areas: BaseAreaModel[]}}
@@ -5379,7 +5411,6 @@ function renderAreaInspector(pageIndex, selected) {
     const {base, areas} = baseAreasOfSelection(pageIndex, selected);
     if (!base || !areas.length) return;
     if (areas.length > 1) {
-        // Several base areas: nothing to edit until the selection is one base area.
         inspectorEl.append(inspectorKind(`${areas.length} base areas`), inspectorContent(pageIndex, selected));
         return;
     }
@@ -5446,8 +5477,7 @@ function inspectorComposition(pageIndex, area, selected) {
 
 // ─── 14. Drag and drop ───────────────────────────────────────────────────────────────────────────
 //
-// Moving templates and pages to other groups and reordering base pages; the moves are decisions
-// (see Decisions). The listeners are in Event wiring, next to the one opening a dropped file.
+// Moves are decisions (see Decisions). The listeners are in section 16, next to the one opening a dropped file.
 
 /**
  * @param {HTMLElement|null} el
@@ -5517,8 +5547,6 @@ function endDrag() {
 }
 
 // ─── 15. Helpers ─────────────────────────────────────────────────────────────────────────────────
-//
-// Small formatting and utility functions.
 
 /**
  * @param {() => void} fn
@@ -5614,6 +5642,11 @@ function formatMm(value) {
 // Event listeners and the initial state, in the order they run when the page loads.
 
 document.getElementById("open-file")?.addEventListener("click", () => fileInput.click());
+const emptyStateEl = /** @type {HTMLElement} */ (document.getElementById("empty-state"));
+emptyStateEl.addEventListener("click", () => fileInput.click());
+emptyStateEl.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+});
 
 fileInput.addEventListener("change", () => {
     const [file] = /** @type {FileList} */ (fileInput.files);
@@ -5713,18 +5746,23 @@ templateGroupsEl.addEventListener("drop", e => {
 
 templateGroupsEl.addEventListener("dragend", endDrag);
 
-document.body.addEventListener("dragover", e => {
+document.addEventListener("dragover", e => {
     // Moving a template or page: not droppable outside its targets, and not a file.
     if (dragged) { setDropTarget(null); return; }
     e.preventDefault();
+    if (document.body.classList.contains("drag-over")) return;
+    // The name of the dragged file is not known until it is dropped, only what it would replace.
+    /** @type {HTMLElement} */ (document.getElementById("drop-note")).textContent = currentCsv
+        ? `It replaces ${currentCsv.fileName}.` + (undoStack.length ? " Edits you have not exported are lost." : "")
+        : "";
     document.body.classList.add("drag-over");
 });
 
-document.body.addEventListener("dragleave", e => {
+document.addEventListener("dragleave", e => {
     if (e.relatedTarget == null) document.body.classList.remove("drag-over");
 });
 
-document.body.addEventListener("drop", e => {
+document.addEventListener("drop", e => {
     e.preventDefault();
     if (dragged) return;
     document.body.classList.remove("drag-over");
@@ -5801,7 +5839,6 @@ setInspectorHidden((() => { try { return localStorage.getItem(INSPECTOR_HIDDEN_K
 
 renderInspector();
 
-// Event delegation for page-group toggle
 document.getElementById("template-groups").addEventListener("click", (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
     const inspect = /** @type {HTMLElement|null} */ (target.closest("[data-action='inspect-template'], [data-action='inspect-page']"));
