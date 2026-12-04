@@ -480,6 +480,7 @@ Positioned or flow content container on a page object.
 - `interactiveFlowName: String?` - Flow name in base template
 - `flowToNextPage: Boolean` - Whether content can flow to next page (default: false)
 - `dynamicHeight: Boolean` - Whether the flow area height adapts to its content (default: false)
+- `baseContentOrder: Int?` - Marks the area as a source of base template content when the base template area with the same flow name has a base template `contentPlacement`; marked areas are joined in ascending order (default: null; usually set by the layout tool)
 
 **Example:**
 

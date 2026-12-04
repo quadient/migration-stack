@@ -10,6 +10,7 @@ data class Area @JvmOverloads constructor(
     var flowToNextPage: Boolean = false,
     var name: String? = null,
     var dynamicHeight: Boolean = false,
+    var baseContentOrder: Int? = null,
 ) :
     DocumentContent, RefValidatable {
     override val pathName = "area"
@@ -34,8 +35,9 @@ data class Area @JvmOverloads constructor(
             entity.flowToNextPage,
             entity.name,
             entity.dynamicHeight,
+            entity.baseContentOrder,
         )
     }
 
-    fun toDb() = AreaEntity(content.toDb(), position, interactiveFlowName, flowToNextPage, name, dynamicHeight)
+    fun toDb() = AreaEntity(content.toDb(), position, interactiveFlowName, flowToNextPage, name, dynamicHeight, baseContentOrder)
 }

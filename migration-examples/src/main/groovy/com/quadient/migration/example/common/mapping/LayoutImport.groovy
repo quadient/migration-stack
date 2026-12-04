@@ -13,6 +13,7 @@ import com.quadient.migration.api.dto.migrationmodel.MappingItem
 import com.quadient.migration.example.common.util.Csv
 import com.quadient.migration.example.common.util.Mapping
 import com.quadient.migration.shared.BaseTemplatePage
+import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.Position
 import com.quadient.migration.shared.Size
 import groovy.transform.Field
@@ -73,6 +74,10 @@ static void run(Migration migration, Path path) {
             areaMapping.dynamicHeight[areaIndex] = Csv.deserialize(values.get("dynamicHeight"), Boolean.class) ?: false
         }
 
+        if (columnNames.contains("baseContentOrder")) {
+            areaMapping.baseContentOrder[areaIndex] = Csv.deserialize(values.get("baseContentOrder"), Integer.class)
+        }
+
         if (columnNames.contains("areaName")) {
             areaMapping.areaNames[areaIndex] = Csv.deserialize(values.get("areaName"), String.class)
         }
@@ -131,12 +136,14 @@ private static void assignAreaToBaseTemplateDraft(Map<String, BaseTemplateDraft>
     def position = (x != null && y != null && width != null && height != null) ? new Position(x, y, width, height) : null
     def flowToNextPage = Csv.deserialize(values.get("flowToNextPage"), Boolean.class) ?: false
     def dynamicHeight = Csv.deserialize(values.get("dynamicHeight"), Boolean.class) ?: false
+    def contentPlacement = Csv.deserialize(values.get("contentPlacement"), ContentPlacement.class) ?: ContentPlacement.Template
     def areaName = Csv.deserialize(values.get("areaName"), String.class)
 
     pageDraft.areasByIndex[areaIndex] = new BaseTemplateBuilder.Area(interactiveFlowName)
             .position(position)
             .flowToNextPage(flowToNextPage)
             .dynamicHeight(dynamicHeight)
+            .contentPlacement(contentPlacement)
             .name(areaName)
 }
 

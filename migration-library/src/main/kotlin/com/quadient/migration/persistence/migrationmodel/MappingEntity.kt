@@ -90,9 +90,10 @@ sealed class MappingItemEntity {
         val flowToNextPage: MutableMap<Int, Boolean> = mutableMapOf(),
         val areaNames: MutableMap<Int, String?> = mutableMapOf(),
         val dynamicHeight: MutableMap<Int, Boolean> = mutableMapOf(),
+        val baseContentOrder: MutableMap<Int, Int?> = mutableMapOf(),
     ) : MappingItemEntity() {
         fun apply(item: DocumentObjectModel): DocumentObjectModel {
-            if (areas.isEmpty() && flowToNextPage.isEmpty() && areaNames.isEmpty() && dynamicHeight.isEmpty()) {
+            if (areas.isEmpty() && flowToNextPage.isEmpty() && areaNames.isEmpty() && dynamicHeight.isEmpty() && baseContentOrder.isEmpty()) {
                 return item
             }
 
@@ -105,6 +106,7 @@ sealed class MappingItemEntity {
                         flowToNextPage = if (flowToNextPage.containsKey(idx)) (flowToNextPage[idx] ?: false) else false,
                         name = if (areaNames.containsKey(idx)) areaNames[idx] else contentItem.name,
                         dynamicHeight = dynamicHeight[idx] ?: contentItem.dynamicHeight,
+                        baseContentOrder = if (baseContentOrder.containsKey(idx)) baseContentOrder[idx] else contentItem.baseContentOrder,
                     )
                 } else {
                     contentItem
@@ -398,6 +400,7 @@ sealed class MappingItemEntity {
                 flowToNextPage = this.flowToNextPage,
                 areaNames = this.areaNames,
                 dynamicHeight = this.dynamicHeight,
+                baseContentOrder = this.baseContentOrder,
             )
 
             is BaseTemplate -> MappingItem.BaseTemplate(

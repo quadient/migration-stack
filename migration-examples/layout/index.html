@@ -692,6 +692,46 @@
             height: 26px;
         }
 
+        .insp-source {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+        }
+
+        .insp-source .insp-source-order {
+            width: 18px;
+            flex-shrink: 0;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .insp-source select {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .insp-source .icon-btn {
+            width: 24px;
+            height: 26px;
+            flex-shrink: 0;
+        }
+
+        .insp-add-source {
+            align-self: flex-start;
+            padding: 4px 8px;
+            border: 1px dashed var(--q-line);
+            border-radius: 6px;
+            background: none;
+            color: var(--muted);
+            font: inherit;
+            font-size: 12px;
+        }
+
+        .insp-add-source:hover:not(:disabled) {
+            color: var(--fg);
+            border-color: var(--muted);
+        }
+
         .insp-content {
             display: flex;
             flex-direction: column;
@@ -1571,6 +1611,8 @@
  * @property {string} interactiveFlowName
  * @property {string} areaName
  * @property {string} contentPreview
+ * @property {number|null} baseContentOrder the marker of an area whose content goes into the base
+ *   template (the baseContentOrder column): the areas marked in a flow are joined in ascending order
  * @property {number|null} containedIn
  */
 
@@ -1645,6 +1687,10 @@
  * @property {boolean} proposedFlowToNextPage set when any of the representative's areas flows to the next page
  * @property {boolean} dynamicHeight
  * @property {boolean} proposedDynamicHeight set when any of the representative's areas has a dynamic height
+ * @property {ContentPlacement} contentPlacement where the content of the areas in this flow is deployed
+ * @property {ContentSource[]} contentSources the areas whose content goes into the base template
+ *   (with a base placement), in order: the user's, else proposedContentSources
+ * @property {ContentSource[]} proposedContentSources the representative's areas, in area order
  * @property {AreaProperties} propertiesEdited which properties the user set
  * @property {Position} position
  */
@@ -1655,6 +1701,25 @@
  * @property {string} [areaName]
  * @property {boolean} [flowToNextPage]
  * @property {boolean} [dynamicHeight]
+ * @property {ContentPlacement} [contentPlacement]
+ * @property {string[]} [contentSources] "pageKey#areaIndex" (see areaKey) of the areas whose content
+ *   goes into the base template, in order; areas no longer in this base area are left out
+ */
+
+/**
+ * An area of a page of the base page group whose content goes into the base template.
+ * @typedef {Object} ContentSource
+ * @property {number} pageIndex
+ * @property {number} areaIndex
+ */
+
+/**
+ * Where the content of the standard areas in a base area's flow is deployed: into the templates
+ * (the base area is an empty interactive flow), or into the base template itself, editable or
+ * locked; the templates then deploy nothing into that flow. The base template takes the content
+ * of the areas chosen in the inspector, by default the representative page's areas in this flow
+ * (written as baseContentOrder 1, 2, ... on their rows).
+ * @typedef {"Template"|"BaseTemplateEditable"|"BaseTemplateLocked"} ContentPlacement
  */
 
 /**
@@ -1748,7 +1813,7 @@
 /**
  * @typedef {Object} LoadedBasePage
  * @property {string} name
- * @property {{flowName: string, position: Position, areaName: string, flowToNextPage: boolean, dynamicHeight: boolean}[]} areas in areaIndex order
+ * @property {{flowName: string, position: Position, areaName: string, flowToNextPage: boolean, dynamicHeight: boolean, contentPlacement: ContentPlacement}[]} areas in areaIndex order
  */
 
 /**
@@ -1822,13 +1887,47 @@ function shortLabel(text) {
 /** Marks after a label: the area grows with its content, the area's flow continues on the next page. */
 const DYNAMIC_HEIGHT_MARK = "↕";
 const FLOW_TO_NEXT_PAGE_MARK = "↪";
+/** Mark of a base area whose content goes into the base template, and of the representative's areas that provide it (see ContentPlacement). */
+const BASE_CONTENT_SOURCE_MARK = "◆";
 
 /**
- * @param {{dynamicHeight: boolean, flowToNextPage: boolean}} area
+ * The content placements in the order of the dropdown, with their label.
+ * @type {{value: ContentPlacement, label: string, description: string}[]}
+ */
+const CONTENT_PLACEMENTS = [
+    {value: "Template", label: "Templates",
+        description: "The base area is an empty flow; the templates deploy their content into it."},
+    {value: "BaseTemplateEditable", label: "Base template (editable)",
+        description: "The base template holds the content of the representative page's areas and it stays editable; the templates deploy nothing into this flow."},
+    {value: "BaseTemplateLocked", label: "Base template (locked)",
+        description: "The base template holds the content of the representative page's areas and it is locked; the templates deploy nothing into this flow."},
+];
+
+/**
+ * Reads a contentPlacement cell like the import does (any case); empty or unknown is "Template".
+ * @param {string|undefined} value
+ * @returns {ContentPlacement}
+ */
+function parseContentPlacement(value) {
+    const s = (value ?? "").trim().toLowerCase();
+    return CONTENT_PLACEMENTS.find(placement => placement.value.toLowerCase() === s)?.value ?? "Template";
+}
+
+/**
+ * @param {ContentPlacement|undefined} contentPlacement
+ * @returns {boolean} the content goes into the base template
+ */
+function isBasePlacement(contentPlacement) {
+    return contentPlacement != null && contentPlacement !== "Template";
+}
+
+/**
+ * @param {{dynamicHeight: boolean, flowToNextPage: boolean, contentPlacement?: ContentPlacement}} area
  * @returns {string[]}
  */
 function areaMarks(area) {
-    return [area.flowToNextPage ? FLOW_TO_NEXT_PAGE_MARK : "", area.dynamicHeight ? DYNAMIC_HEIGHT_MARK : ""].filter(Boolean);
+    return [area.flowToNextPage ? FLOW_TO_NEXT_PAGE_MARK : "", area.dynamicHeight ? DYNAMIC_HEIGHT_MARK : "",
+        isBasePlacement(area.contentPlacement) ? BASE_CONTENT_SOURCE_MARK : ""].filter(Boolean);
 }
 
 /**
@@ -1839,6 +1938,16 @@ function areaMarks(area) {
  */
 function parseCsvBool(value) {
     return (value ?? "").trim().toLowerCase() === "true";
+}
+
+/**
+ * Reads a baseContentOrder cell like the import does: an integer, else (empty or not a number) none.
+ * @param {string|undefined} value
+ * @returns {number|null}
+ */
+function parseCsvOrder(value) {
+    const s = (value ?? "").trim();
+    return /^-?\d+$/.test(s) ? Number(s) : null;
 }
 
 /** Characters (and the whitespace around them) not allowed in Inspire object names. */
@@ -2231,13 +2340,14 @@ function buildLayoutData(doc) {
                     interactiveFlowName: col(row, 'interactiveFlowName') || '',
                     areaName: col(row, 'areaName') || '',
                     contentPreview: col(row, 'contentPreview') || '',
+                    baseContentOrder: parseCsvOrder(col(row, 'baseContentOrder')),
                 },
                 row,
                 areaIndex,
             };
         }).filter(a => a != null);
         rawAreasWithRow.sort((a, b) => a.areaIndex - b.areaIndex);
-        const rawAreas = /** @type {{x:number,y:number,w:number,h:number,flowToNextPage:boolean,dynamicHeight:boolean,interactiveFlowName:string,areaName:string,contentPreview:string}[]} */ (
+        const rawAreas = /** @type {{x:number,y:number,w:number,h:number,flowToNextPage:boolean,dynamicHeight:boolean,interactiveFlowName:string,areaName:string,contentPreview:string,baseContentOrder:number|null}[]} */ (
             rawAreasWithRow.map(a => a.area)
         );
 
@@ -2938,6 +3048,13 @@ function buildBaseTemplates(data, viewModel, areaDrafts, decisions, identity) {
                 }));
             });
 
+            /** @type {Map<string, ContentSource>} */
+            const sourceByKey = new Map();
+            pageGroup.pageIndices.forEach(pageIndex => {
+                const pageKey = renderUnitKey(data.pages[pageIndex], pageIndex);
+                data.pages[pageIndex].areas.forEach((_, areaIndex) => sourceByKey.set(`${pageKey}#${areaIndex}`, {pageIndex, areaIndex}));
+            });
+
             const loadedPage = pageByPageGroup.get(pageGroup);
             const pageNameDecision = pageNameByPageGroup.get(pageGroup) ?? null;
             const proposedPageName = loadedPage?.name ?? inspireSafeName(representative.pageName ?? `Page ${pageGroupIndex + 1}`);
@@ -2955,13 +3072,19 @@ function buildBaseTemplates(data, viewModel, areaDrafts, decisions, identity) {
                 representativeIsManual: pins.length > 0,
                 computedRepresentativePageIndex,
                 unusedPins: pins.slice(1),
-                areas: baseDrafts.map(draft => {
+                areas: baseDrafts.map((draft, baseIndex) => {
                     const draftAreas = draft.areaIndices.map(areaIndex => representative.areas[areaIndex]);
                     const propertiesEdited = decisions.areaPropertiesByDraft.get(draftKey(representativeKey, draft.areaIndices)) ?? {};
                     const proposedFlowToNextPage = draftAreas.some(area => area?.flowToNextPage);
                     const proposedDynamicHeight = draftAreas.some(area => area?.dynamicHeight);
                     const edited = draft.areaIndices.map(editedFlowName).find(Boolean);
                     const proposedFlowName = chooseFlowName(draftAreas, draft, new Set());
+                    // The user's sources that are still areas of this base area, else the representative's areas.
+                    const proposedContentSources = [...draft.areaIndices].sort((m, n) => m - n)
+                        .map(areaIndex => ({pageIndex: representativePageIndex, areaIndex}));
+                    const contentSources = /** @type {ContentSource[]} */ ((propertiesEdited.contentSources ?? [])
+                        .map(key => sourceByKey.get(key))
+                        .filter(source => source && baseAreaByArea.get(source.pageIndex)?.[source.areaIndex] === baseIndex));
                     return {
                     flowName: uniqueName(edited ?? proposedFlowName, usedFlowNames),
                     flowNameSource: edited ? "edited" : draftAreas.some(area => area.interactiveFlowName.trim()) ? "data" : "generated",
@@ -2976,6 +3099,9 @@ function buildBaseTemplates(data, viewModel, areaDrafts, decisions, identity) {
                     proposedFlowToNextPage,
                     dynamicHeight: propertiesEdited.dynamicHeight ?? proposedDynamicHeight,
                     proposedDynamicHeight,
+                    contentPlacement: propertiesEdited.contentPlacement ?? "Template",
+                    contentSources: contentSources.length ? contentSources : proposedContentSources,
+                    proposedContentSources,
                     propertiesEdited,
                     position: draft.position,
                     };
@@ -3026,6 +3152,16 @@ function baseTemplateIdFromName(name) {
  */
 function draftKey(pageKey, areaIndices) {
     return `${pageKey}#${areaIndices.join(",")}`;
+}
+
+/**
+ * Key of one area of a page for decisions about it (see Decisions.assignmentByArea).
+ * @param {number} pageIndex
+ * @param {number} areaIndex
+ * @returns {string}
+ */
+function areaKey(pageIndex, areaIndex) {
+    return `${renderUnitKey(currentData.pages[pageIndex], pageIndex)}#${areaIndex}`;
 }
 
 /**
@@ -3097,11 +3233,29 @@ function setBaseAreaPosition(area, position) {
  * @param {string|boolean|undefined} value
  */
 function setAreaProperty(area, property, value) {
-    const proposed = {areaName: area.proposedAreaName, flowToNextPage: area.proposedFlowToNextPage, dynamicHeight: area.proposedDynamicHeight}[property];
+    const proposed = {areaName: area.proposedAreaName, flowToNextPage: area.proposedFlowToNextPage, dynamicHeight: area.proposedDynamicHeight, contentPlacement: "Template"}[property];
     /** @type {Record<string, string|boolean>} */
     const properties = {...decisions.areaPropertiesByDraft.get(area.positionKey)};
     if (value === undefined || value === proposed) delete properties[property];
     else properties[property] = value;
+    if (Object.keys(properties).length) decisions.areaPropertiesByDraft.set(area.positionKey, properties);
+    else decisions.areaPropertiesByDraft.delete(area.positionKey);
+    if (currentData) render(currentData);
+}
+
+/**
+ * Sets the areas whose content goes into the base template, in order; duplicates are dropped, and
+ * none or the proposal (the representative's areas) removes the decision.
+ * @param {BaseAreaModel} area
+ * @param {ContentSource[]} sources
+ */
+function setContentSources(area, sources) {
+    const keys = [...new Set(sources.map(source => areaKey(source.pageIndex, source.areaIndex)))];
+    const proposed = area.proposedContentSources.map(source => areaKey(source.pageIndex, source.areaIndex));
+    /** @type {AreaProperties} */
+    const properties = {...decisions.areaPropertiesByDraft.get(area.positionKey)};
+    if (!keys.length || keys.join("|") === proposed.join("|")) delete properties.contentSources;
+    else properties.contentSources = keys;
     if (Object.keys(properties).length) decisions.areaPropertiesByDraft.set(area.positionKey, properties);
     else decisions.areaPropertiesByDraft.delete(area.positionKey);
     if (currentData) render(currentData);
@@ -3563,7 +3717,7 @@ function emptyIdentity() {
 function parseLoadedBaseTemplates(doc) {
     /** @param {string[]} row @param {string} name */
     const get = (row, name) => { const i = columnIndex(doc.headers, name); return i >= 0 ? (row[i] ?? "").trim() : ""; };
-    /** @type {Map<string, {id: string, name: string, pages: Map<string, {name: string, areas: {index: number, flowName: string, position: Position, areaName: string, flowToNextPage: boolean, dynamicHeight: boolean}[]}>}>} */
+    /** @type {Map<string, {id: string, name: string, pages: Map<string, {name: string, areas: {index: number, flowName: string, position: Position, areaName: string, flowToNextPage: boolean, dynamicHeight: boolean, contentPlacement: ContentPlacement}[]}>}>} */
     const byId = new Map();
     doc.baseRows.forEach(row => {
         const id = get(row, "templateId");
@@ -3582,6 +3736,7 @@ function parseLoadedBaseTemplates(doc) {
             areaName: get(row, "areaName"),
             flowToNextPage: parseCsvBool(get(row, "flowToNextPage")),
             dynamicHeight: parseCsvBool(get(row, "dynamicHeight")),
+            contentPlacement: parseContentPlacement(get(row, "contentPlacement")),
         });
     });
     return [...byId.values()].map(template => ({
@@ -3713,6 +3868,17 @@ function restoreFromLoaded(data, loaded, analysis) {
             if (loadedArea.areaName && loadedArea.areaName !== draft.areaName) properties.areaName = loadedArea.areaName;
             if (loadedArea.flowToNextPage !== draftAreas.some(area => area.flowToNextPage)) properties.flowToNextPage = loadedArea.flowToNextPage;
             if (loadedArea.dynamicHeight !== draftAreas.some(area => area.dynamicHeight)) properties.dynamicHeight = loadedArea.dynamicHeight;
+            if (isBasePlacement(loadedArea.contentPlacement)) {
+                properties.contentPlacement = loadedArea.contentPlacement;
+                // The marked areas of the flow on any page of the group, unless only the representative's areas are.
+                const sources = pageIndices.flatMap(pageIndex => data.pages[pageIndex].areas
+                    .map((area, areaIndex) => ({order: area.baseContentOrder, flowName: area.interactiveFlowName.trim(), pageIndex, areaIndex})))
+                    .filter(source => source.order != null && source.flowName === flowName)
+                    .sort((a, b) => /** @type {number} */ (a.order) - /** @type {number} */ (b.order) || a.pageIndex - b.pageIndex || a.areaIndex - b.areaIndex)
+                    .map(source => `${renderUnitKey(data.pages[source.pageIndex], source.pageIndex)}#${source.areaIndex}`);
+                const proposed = [...draft.areaIndices].sort((m, n) => m - n).map(areaIndex => `${renderUnitKey(page, representative)}#${areaIndex}`);
+                if (sources.length && sources.join("|") !== proposed.join("|")) properties.contentSources = sources;
+            }
             if (Object.keys(properties).length) decisions.areaPropertiesByDraft.set(draftKey(renderUnitKey(page, representative), draft.areaIndices), properties);
         });
         // An area of another page whose flow name puts it into another base area than its position
@@ -3915,14 +4081,48 @@ function setStatus(message, kind) {
 }
 
 /**
+ * The baseContentOrder of each area of a page: 1, 2, ... for the content sources of each base area
+ * whose content goes into the base template, in their order; empty everywhere else, so the import
+ * clears markers left from an earlier placement.
+ * @param {BaseTemplatePageModel} basePage
+ * @param {number} pageIndex
+ * @returns {(number|null)[]}
+ */
+function baseContentOrders(basePage, pageIndex) {
+    /** @type {(number|null)[]} */
+    const orders = (basePage.baseAreaByArea.get(pageIndex) ?? []).map(() => null);
+    basePage.areas.filter(area => isBasePlacement(area.contentPlacement)).forEach(area => {
+        area.contentSources.forEach((source, k) => { if (source.pageIndex === pageIndex) orders[source.areaIndex] = k + 1; });
+    });
+    return orders;
+}
+
+/**
+ * The mark of each area of a page whose content goes into the base template: ◆, followed by its
+ * order when its base area takes the content of several areas; empty for the other areas.
+ * @param {BaseTemplatePageModel} basePage
+ * @param {number} pageIndex
+ * @returns {string[]}
+ */
+function baseContentSourceMarks(basePage, pageIndex) {
+    const baseAreaByArea = basePage.baseAreaByArea.get(pageIndex) ?? [];
+    return baseContentOrders(basePage, pageIndex).map((order, areaIndex) => {
+        if (order == null) return "";
+        const baseIndex = baseAreaByArea[areaIndex];
+        const several = baseIndex != null && basePage.areas[baseIndex].contentSources.length > 1;
+        return several ? `${BASE_CONTENT_SOURCE_MARK}${order}` : BASE_CONTENT_SOURCE_MARK;
+    });
+}
+
+/**
  * @param {BaseTemplateModel[]} baseTemplates
- * @returns {{baseRows: Record<string, string>[], overridesByPageIndex: Map<number, {flowNames: string[], targetId: string}>}}
+ * @returns {{baseRows: Record<string, string>[], overridesByPageIndex: Map<number, {flowNames: string[], targetId: string, baseContentOrders: string[]}>}}
  *   baseRows are keyed by logical column name; missing columns are written empty
  */
 function buildExportData(baseTemplates) {
     /** @type {Record<string, string>[]} */
     const baseRows = [];
-    /** @type {Map<number, {flowNames: string[], targetId: string}>} */
+    /** @type {Map<number, {flowNames: string[], targetId: string, baseContentOrders: string[]}>} */
     const overridesByPageIndex = new Map();
 
     baseTemplates.forEach(baseTemplate => baseTemplate.pages.forEach(basePage => {
@@ -3937,6 +4137,7 @@ function buildExportData(baseTemplates) {
             areaName: area.areaName,
             flowToNextPage: String(area.flowToNextPage),
             dynamicHeight: String(area.dynamicHeight),
+            contentPlacement: area.contentPlacement,
             areaIndex: String(areaIndex),
             x: `${area.position.x}mm`,
             y: `${area.position.y}mm`,
@@ -3947,7 +4148,11 @@ function buildExportData(baseTemplates) {
         }));
 
         basePage.baseAreaByArea.forEach((_, pageIndex) => {
-            overridesByPageIndex.set(pageIndex, {flowNames: areaFlowNames(basePage, pageIndex), targetId: `$${baseTemplate.id}`});
+            overridesByPageIndex.set(pageIndex, {
+                flowNames: areaFlowNames(basePage, pageIndex),
+                targetId: `$${baseTemplate.id}`,
+                baseContentOrders: baseContentOrders(basePage, pageIndex).map(order => order == null ? "" : String(order)),
+            });
         });
     }));
 
@@ -3979,6 +4184,12 @@ async function saveCsv() {
     if (baseRows.some(row => row.areaName)) ensureCsvColumn(headers, rows, "areaName");
     if (baseRows.some(row => row.flowToNextPage === "true")) ensureCsvColumn(headers, rows, "flowToNextPage");
     if (baseRows.some(row => row.dynamicHeight === "true")) ensureCsvColumn(headers, rows, "dynamicHeight");
+    // The placement columns go together: the import takes the content of a base placement from the
+    // marked standard areas. A file that has them keeps them, so markers can be cleared.
+    const anyBasePlacement = baseRows.some(row => isBasePlacement(/** @type {ContentPlacement} */ (row.contentPlacement)));
+    const orderIdx = anyBasePlacement || columnIndex(headers, "baseContentOrder") >= 0 || columnIndex(headers, "contentPlacement") >= 0
+        ? (ensureCsvColumn(headers, rows, "contentPlacement"), ensureCsvColumn(headers, rows, "baseContentOrder"))
+        : -1;
 
     currentData.pages.forEach((page, pageIndex) => {
         const override = overridesByPageIndex.get(pageIndex);
@@ -3989,6 +4200,7 @@ async function saveCsv() {
             row[targetIdIdx] = override.targetId;
             const flowName = override.flowNames[areaIndex];
             if (flowName != null) row[flowNameIdx] = flowName;
+            if (orderIdx >= 0) row[orderIdx] = override.baseContentOrders[areaIndex] ?? "";
         });
     });
 
@@ -4482,9 +4694,11 @@ function cohesionClass(score) {
  * @param {Set<number>} selectedAreas indices of the selected areas, drawn highlighted
  * @param {((areaIndex: number|null, additive: boolean) => void)|null} onAreaClick called with null
  *   for clicks outside areas; null when the areas cannot be selected
+ * @param {string[]} [sourceMarks] the mark of each area whose content goes into the base template
+ *   (see baseContentSourceMarks); empty for the other areas
  * @returns {SVGElement|null}
  */
-function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClick) {
+function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClick, sourceMarks = []) {
     const areas = page.areas;
     if (!areas.length) return null;
 
@@ -4539,9 +4753,11 @@ function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClic
             x: gx, y: gy, width: gw, height: gh,
             fill: "transparent", stroke: "none", "pointer-events": "all"
         });
+        const placement = CONTENT_PLACEMENTS.find(p => p.value === baseArea.contentPlacement);
         bg.appendChild(svgTitle(baseAreaTip(baseIndex)
             + (baseArea.dynamicHeight ? `\n${DYNAMIC_HEIGHT_MARK} Dynamic height: grows with its content` : "")
-            + (baseArea.flowToNextPage ? `\n${FLOW_TO_NEXT_PAGE_MARK} Flows to the next page` : "")));
+            + (baseArea.flowToNextPage ? `\n${FLOW_TO_NEXT_PAGE_MARK} Flows to the next page` : "")
+            + (placement && isBasePlacement(placement.value) ? `\n${BASE_CONTENT_SOURCE_MARK} Content placement: ${placement.label}` : "")));
         svg.appendChild(bg);
 
         const border = svgEl("rect", {
@@ -4580,8 +4796,12 @@ function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClic
 
         // Short: what the area is and where it goes; select it to see the rest in the inspector.
         const baseIndex = baseAreaByArea[i];
+        const toBaseTemplate = baseIndex != null && isBasePlacement(baseAreas[baseIndex].contentPlacement);
+        const sourceMark = toBaseTemplate ? sourceMarks[i] ?? "" : "";
         const tip = (areaLabel(a) || `area_${i}`) + (baseIndex != null ? `\n→ ${baseAreaTip(baseIndex)}` : "")
-            + (a.flowToNextPage ? `\n${FLOW_TO_NEXT_PAGE_MARK} Flows to the next page` : "");
+            + (a.flowToNextPage ? `\n${FLOW_TO_NEXT_PAGE_MARK} Flows to the next page` : "")
+            + (sourceMark ? `\n${sourceMark} Its content goes into the base template`
+                : toBaseTemplate ? `\nIts content is not deployed: the base template takes the content of this flow from the areas marked ${BASE_CONTENT_SOURCE_MARK}` : "");
 
         const rect = svgEl("rect", {
             x: rx, y: ry, width: rw, height: rh,
@@ -4605,7 +4825,7 @@ function buildPageSvg(page, baseAreas, baseAreaByArea, selectedAreas, onAreaClic
             // The marks go under the name, one per line, so they never meet the base area label (at
             // the top) or the selection badge (bottom-right); those not fitting the area's height
             // follow the name on its line.
-            const marks = areaMarks(a);
+            const marks = [...areaMarks(a), ...(sourceMark ? [sourceMark] : [])];
             const lineHeight = markFont * 1.1;
             const below = marks.filter((_, k) => areaFont + 2 + (k + 1) * lineHeight <= rh);
             const inline = marks.slice(below.length);
@@ -4761,6 +4981,7 @@ function buildPageCard(pageIndex) {
         base?.basePage.baseAreaByArea.get(pageIndex) ?? [],
         selectedAreas,
         base ? (areaIndex, additive) => selectArea(pageIndex, areaIndex, additive) : null,
+        base ? baseContentSourceMarks(base.basePage, pageIndex) : [],
     );
     if (svg) wrap.appendChild(svg);
     wrap.appendChild(isRepresentative ? buildAreaActions(pageIndex, selectedAreas) : buildFollowerFooter(pageIndex));
@@ -5435,10 +5656,151 @@ function renderAreaInspector(pageIndex, selected) {
             inspectorCheck("Dynamic height", area.dynamicHeight, area.propertiesEdited.dynamicHeight !== undefined,
                 checked => setAreaProperty(area, "dynamicHeight", checked)),
         ]),
+        inspectorContentPlacement(base.basePage, area),
         inspectorPositionFields(area),
         inspectorContent(pageIndex, selected),
         inspectorComposition(pageIndex, area, selected),
     );
+}
+
+/**
+ * The "Content placement" dropdown of a base area (see ContentPlacement); with a base placement, also
+ * the areas whose content goes into the base template.
+ * @param {BaseTemplatePageModel} basePage
+ * @param {BaseAreaModel} area
+ * @returns {HTMLElement}
+ */
+function inspectorContentPlacement(basePage, area) {
+    const block = document.createElement("div");
+    const edited = area.propertiesEdited.contentPlacement !== undefined;
+    const row = document.createElement("label");
+    row.className = "insp-row insp-field";
+    const labelEl = document.createElement("span");
+    labelEl.className = "insp-label";
+    labelEl.textContent = "Content placement";
+    const select = document.createElement("select");
+    select.classList.toggle("edited", edited);
+    CONTENT_PLACEMENTS.forEach(placement => {
+        const option = document.createElement("option");
+        option.value = placement.value;
+        option.textContent = placement.label;
+        option.title = placement.description;
+        option.selected = placement.value === area.contentPlacement;
+        select.appendChild(option);
+    });
+    select.title = CONTENT_PLACEMENTS.find(placement => placement.value === area.contentPlacement)?.description ?? "";
+    select.addEventListener("change", () => setAreaProperty(area, "contentPlacement", /** @type {ContentPlacement} */ (select.value)));
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "icon-btn insp-reset";
+    reset.textContent = "↺";
+    reset.title = "Back to the templates";
+    reset.disabled = !edited;
+    reset.addEventListener("click", e => { e.preventDefault(); setAreaProperty(area, "contentPlacement", undefined); });
+    row.append(labelEl, select, reset);
+    block.appendChild(row);
+    if (isBasePlacement(area.contentPlacement)) block.appendChild(inspectorContentSources(basePage, area));
+    return block;
+}
+
+/**
+ * The areas whose content goes into the base template, in order, each chosen from the areas of
+ * this base area on any page of the group; by default the representative's areas.
+ * @param {BaseTemplatePageModel} basePage
+ * @param {BaseAreaModel} area
+ * @returns {HTMLElement}
+ */
+function inspectorContentSources(basePage, area) {
+    const baseIndex = basePage.areas.indexOf(area);
+    const edited = area.propertiesEdited.contentSources !== undefined;
+    /** @type {{pageIndex: number, areaIndices: number[]}[]} the representative first */
+    const candidates = [...basePage.baseAreaByArea]
+        .map(([pageIndex, mapping]) => ({pageIndex, areaIndices: mapping.flatMap((b, areaIndex) => b === baseIndex ? [areaIndex] : [])}))
+        .filter(candidate => candidate.areaIndices.length)
+        .sort((m, n) => Number(n.pageIndex === basePage.representativePageIndex) - Number(m.pageIndex === basePage.representativePageIndex));
+    /** @param {ContentSource} source */
+    const sourceValue = source => `${source.pageIndex}:${source.areaIndex}`;
+
+    const field = document.createElement("div");
+    field.className = "insp-row insp-field";
+    const labelEl = document.createElement("span");
+    labelEl.className = "insp-label";
+    labelEl.textContent = "Content from";
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "icon-btn insp-reset";
+    reset.textContent = "↺";
+    reset.title = "Back to the representative's (★) areas";
+    reset.disabled = !edited;
+    reset.addEventListener("click", () => setContentSources(area, []));
+    field.append(labelEl, reset);
+
+    const sources = area.contentSources;
+    sources.forEach((source, k) => {
+        const row = document.createElement("div");
+        row.className = "insp-source";
+        const order = document.createElement("span");
+        order.className = "insp-source-order";
+        order.textContent = `${k + 1}.`;
+        const select = document.createElement("select");
+        select.classList.toggle("edited", edited);
+        candidates.forEach(candidate => {
+            const page = currentData.pages[candidate.pageIndex];
+            const group = document.createElement("optgroup");
+            group.label = pageName(page) + (page.templateName ? ` (${page.templateName})` : "")
+                + (candidate.pageIndex === basePage.representativePageIndex ? " ★" : "");
+            candidate.areaIndices.forEach(areaIndex => {
+                const option = document.createElement("option");
+                option.value = sourceValue({pageIndex: candidate.pageIndex, areaIndex});
+                option.textContent = areaLabel(page.areas[areaIndex]) || `Area ${areaIndex + 1}`;
+                option.title = page.areas[areaIndex].contentPreview;
+                option.selected = option.value === sourceValue(source);
+                group.appendChild(option);
+            });
+            select.appendChild(group);
+        });
+        select.addEventListener("change", () => {
+            const [pageIndex, areaIndex] = select.value.split(":").map(Number);
+            setContentSources(area, sources.map((s, j) => j === k ? {pageIndex, areaIndex} : s));
+        });
+        /** @param {string} text @param {string} title @param {boolean} disabled @param {() => ContentSource[]} next */
+        const button = (text, title, disabled, next) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "icon-btn";
+            b.textContent = text;
+            b.title = title;
+            b.disabled = disabled;
+            b.addEventListener("click", () => setContentSources(area, next()));
+            return b;
+        };
+        /** @param {number} j */
+        const swapped = j => { const next = [...sources]; [next[k], next[j]] = [next[j], next[k]]; return next; };
+        row.append(order, select,
+            button("↑", "Move up", k === 0, () => swapped(k - 1)),
+            button("↓", "Move down", k === sources.length - 1, () => swapped(k + 1)),
+            button("✕", "Remove", sources.length === 1, () => sources.filter((_, j) => j !== k)));
+        field.appendChild(row);
+    });
+
+    const used = new Set(sources.map(sourceValue));
+    const next = candidates.flatMap(candidate => candidate.areaIndices.map(areaIndex => ({pageIndex: candidate.pageIndex, areaIndex})))
+        .find(source => !used.has(sourceValue(source)));
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "insp-add-source";
+    add.textContent = "+ Add an area";
+    add.title = "The base template joins the content of the areas in this order";
+    add.disabled = !next;
+    add.addEventListener("click", () => { if (next) setContentSources(area, [...sources, next]); });
+    field.appendChild(add);
+
+    const note = document.createElement("div");
+    note.className = "insp-note";
+    note.textContent = `The base template takes the content of these areas (marked ${BASE_CONTENT_SOURCE_MARK} on the pages); `
+        + "the content of the other areas in this flow is not deployed.";
+    field.appendChild(note);
+    return field;
 }
 
 /**

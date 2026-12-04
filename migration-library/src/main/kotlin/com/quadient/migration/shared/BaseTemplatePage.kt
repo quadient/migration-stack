@@ -9,6 +9,7 @@ data class BaseTemplateArea @JvmOverloads constructor(
     var flowToNextPage: Boolean = false,
     var name: String? = null,
     var dynamicHeight: Boolean = false,
+    var contentPlacement: ContentPlacement = ContentPlacement.Template,
 )
 
 @Serializable

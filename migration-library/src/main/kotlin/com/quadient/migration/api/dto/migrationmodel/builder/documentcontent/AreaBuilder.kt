@@ -14,6 +14,7 @@ class AreaBuilder : DocumentContentBuilderBase<AreaBuilder>, HasName<AreaBuilder
     var interactiveFlowName: String? = null; private set
     var flowToNextPage: Boolean = false; private set
     var dynamicHeight: Boolean = false; private set
+    var baseContentOrder: Int? = null; private set
 
     /**
      * Set the name of Interactive flow defined in Base Template to which the content will flow.
@@ -38,6 +39,15 @@ class AreaBuilder : DocumentContentBuilderBase<AreaBuilder>, HasName<AreaBuilder
     fun dynamicHeight(dynamicHeight: Boolean) = apply { this.dynamicHeight = dynamicHeight }
 
     /**
+     * Mark this area as a source of base template content. Only relevant when the base template area
+     * with the same interactive flow name has a base template content placement. Marked areas are joined
+     * in ascending order; when no area is marked, the most frequent content is used.
+     * @param baseContentOrder Order of this area among the marked sources, or null when not marked.
+     * @return The [AreaBuilder] instance for method chaining.
+     */
+    fun baseContentOrder(baseContentOrder: Int?) = apply { this.baseContentOrder = baseContentOrder }
+
+    /**
      * Builds the [Area] instance.
      * @return The constructed [Area] instance.
      */
@@ -49,6 +59,7 @@ class AreaBuilder : DocumentContentBuilderBase<AreaBuilder>, HasName<AreaBuilder
             flowToNextPage = flowToNextPage,
             name = name,
             dynamicHeight = dynamicHeight,
+            baseContentOrder = baseContentOrder,
         )
     }
 }

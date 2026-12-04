@@ -7,6 +7,7 @@ import com.quadient.migration.api.dto.migrationmodel.builder.documentcontent.Are
 import com.quadient.migration.example.Utils
 import com.quadient.migration.shared.BaseTemplateArea
 import com.quadient.migration.shared.BaseTemplatePage
+import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.Position
 import com.quadient.migration.shared.Size
@@ -114,6 +115,27 @@ class LayoutImportTest {
             "page1": new MappingItem.Area(null, [0: "flow1", 1: "flow2", 2: "flow3"], [0: false, 1: false, 2: false], [:], [0: true, 1: false, 2: false]),
         ])
         verify(migration.mappingRepository).applyAllAreaMappings()
+    }
+
+    @Test
+    void importMapsBaseContentOrder() {
+        Path mappingFile = Paths.get(dir.path, "testProject.csv")
+
+        when(migration.mappingRepository.getAreaMapping("page1")).thenReturn(new MappingItem.Area(null, [:], [:]))
+        givenPageExists("page1", ["flow1", "flow2"], [false, false])
+
+        def input = """\
+            templateId,templateName,pageId,pageName,type,interactiveFlowName,flowToNextPage,contentPlacement,baseContentOrder,areaIndex,contentPreview (read-only)
+            ,,page1,,Standard,flow1,false,,2,0,
+            ,,page1,,Standard,flow2,false,,,1,
+            """.stripIndent()
+        mappingFile.toFile().write(input)
+
+        LayoutImport.run(migration, mappingFile)
+
+        verify(migration.mappingRepository).upsertBatch([
+            "page1": new MappingItem.Area(null, [0: "flow1", 1: "flow2"], [0: false, 1: false], [:], [:], [0: 2, 1: null]),
+        ])
     }
 
     @Test
@@ -319,6 +341,33 @@ class LayoutImportTest {
             "G1": new MappingItem.BaseTemplate("Old name", "target/folder", [created], null)
         ])
         verify(migration.mappingRepository).applyAllBaseTemplateMappings()
+    }
+
+    @Test
+    void importMapsBaseAreaContentPlacement() {
+        Path mappingFile = Paths.get(dir.path, "testProject.csv")
+
+        when(migration.baseTemplateRepository.find("G1")).thenReturn(null)
+        when(migration.mappingRepository.getBaseTemplateMapping("G1")).thenReturn(new MappingItem.BaseTemplate(null, null, [], null))
+
+        def input = """\
+            templateId,templateName,pageId,pageName,pageWidth,pageHeight,areaIndex,interactiveFlowName,flowToNextPage,contentPlacement,baseContentOrder,x,y,width,height,type,baseTemplateTargetId,contentPreview
+            G1,Base template 1,G1-P1,Page group 1,210mm,297mm,0,Header,false,BaseTemplateEditable,,1cm,1cm,190mm,20mm,Base,,
+            G1,Base template 1,G1-P1,Page group 1,210mm,297mm,1,Footer,false,basetemplatelocked,,1cm,270mm,190mm,20mm,Base,,
+            G1,Base template 1,G1-P1,Page group 1,210mm,297mm,2,Body,false,,,1cm,30mm,190mm,200mm,Base,,
+            """.stripIndent()
+        mappingFile.toFile().write(input)
+
+        LayoutImport.run(migration, mappingFile)
+
+        def created = new BaseTemplatePage("Page group 1", Size.ofMillimeters(210), Size.ofMillimeters(297), [
+            new BaseTemplateArea("Header", new Position(Size.ofCentimeters(1), Size.ofCentimeters(1), Size.ofMillimeters(190), Size.ofMillimeters(20)), false, null, false, ContentPlacement.BaseTemplateEditable),
+            new BaseTemplateArea("Footer", new Position(Size.ofCentimeters(1), Size.ofMillimeters(270), Size.ofMillimeters(190), Size.ofMillimeters(20)), false, null, false, ContentPlacement.BaseTemplateLocked),
+            new BaseTemplateArea("Body", new Position(Size.ofCentimeters(1), Size.ofMillimeters(30), Size.ofMillimeters(190), Size.ofMillimeters(200)), false, null, false, ContentPlacement.Template),
+        ])
+        verify(migration.mappingRepository).upsertBatch([
+            "G1": new MappingItem.BaseTemplate("Base template 1", null, [created], null)
+        ])
     }
 
     static Area createArea(String flowName, boolean flowToNextPage) {

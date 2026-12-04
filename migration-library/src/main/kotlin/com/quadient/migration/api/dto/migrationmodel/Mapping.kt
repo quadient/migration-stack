@@ -26,6 +26,7 @@ sealed class MappingItem {
         var flowToNextPage: MutableMap<Int, Boolean> = mutableMapOf(),
         var areaNames: MutableMap<Int, String?> = mutableMapOf(),
         var dynamicHeight: MutableMap<Int, Boolean> = mutableMapOf(),
+        var baseContentOrder: MutableMap<Int, Int?> = mutableMapOf(),
     ) : MappingItem()
 
     data class Image(
@@ -147,6 +148,7 @@ sealed class MappingItem {
                 flowToNextPage = this.flowToNextPage,
                 areaNames = this.areaNames,
                 dynamicHeight = this.dynamicHeight,
+                baseContentOrder = this.baseContentOrder,
             )
 
             is MappingItem.BaseTemplate -> MappingItemEntity.BaseTemplate(

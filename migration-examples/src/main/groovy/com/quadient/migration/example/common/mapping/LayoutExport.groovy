@@ -1,7 +1,7 @@
 //! ---
 //! displayName: Export Layout
 //! category: Mapping
-//! description: Export areas assigned to the appropriate pages and templates. Allows user to modify interactive flow name and area name
+//! description: Export areas assigned to the appropriate pages and templates. Allows user to modify interactive flow name and area name, the content placement of base template areas and which standard areas provide base template content
 //! ---
 package com.quadient.migration.example.common.mapping
 
@@ -50,6 +50,8 @@ static void run(Migration migration, Path path) {
             Mapping.displayHeader("areaName", false),
             Mapping.displayHeader("flowToNextPage", false),
             Mapping.displayHeader("dynamicHeight", false),
+            Mapping.displayHeader("contentPlacement", false),
+            Mapping.displayHeader("baseContentOrder", false),
             Mapping.displayHeader("areaIndex", false),
             Mapping.displayHeader("x", false),
             Mapping.displayHeader("y", false),
@@ -115,6 +117,8 @@ static String buildArea(Migration migration, Number idx, Area area, DocumentObje
     builder.append(Csv.serialize(area.name) + ",")
     builder.append(Csv.serialize(area.flowToNextPage) + ",")
     builder.append(Csv.serialize(area.dynamicHeight) + ",")
+    builder.append(Csv.serialize(null) + ",")
+    builder.append(Csv.serialize(area.baseContentOrder) + ",")
     builder.append(Csv.serialize(idx) + ",")
     builder.append(Csv.serialize(area.position?.x) + ",")
     builder.append(Csv.serialize(area.position?.y) + ",")
@@ -143,6 +147,8 @@ static String buildBaseTemplateArea(BaseTemplate baseTemplate, String pageId, Ba
     builder.append(Csv.serialize(area.name) + ",")
     builder.append(Csv.serialize(area.flowToNextPage) + ",")
     builder.append(Csv.serialize(area.dynamicHeight) + ",")
+    builder.append(Csv.serialize(area.contentPlacement) + ",")
+    builder.append(Csv.serialize(null) + ",")
     builder.append(Csv.serialize(idx) + ",")
     builder.append(Csv.serialize(area.position?.x) + ",")
     builder.append(Csv.serialize(area.position?.y) + ",")
