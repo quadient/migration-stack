@@ -15,6 +15,7 @@ import com.quadient.migration.api.dto.migrationmodel.DocumentObjectRef
 import com.quadient.migration.api.dto.migrationmodel.Image
 import com.quadient.migration.api.dto.migrationmodel.ImageRef
 import com.quadient.migration.api.dto.migrationmodel.ParagraphStyleRef
+import com.quadient.migration.api.dto.migrationmodel.Ref
 import com.quadient.migration.api.dto.migrationmodel.TextStyleRef
 import com.quadient.migration.api.dto.migrationmodel.VariableRef
 import com.quadient.migration.api.dto.migrationmodel.VariableStructure
@@ -373,16 +374,16 @@ open class InteractiveDeployClient(
     }
 
     private fun deployDisplayRules(
-        documentObjects: List<DocumentObject>,
+        contents: List<ContentRefs>,
         tracker: ResultTracker,
         deployDisplayRule: (DisplayRule, IcmPath, ByteArray) -> OperationResult,
     ) {
-        val enrichedRules = documentObjects
+        val enrichedRules = contents
             .flatMap {
                 try {
-                    it.getAllExternalDisplayRules()
+                    collectExternalDisplayRules(it.refs, it.baseTemplate, it.variableStructureRef)
                 } catch (e: IllegalStateException) {
-                    tracker.deploymentResult.errors.add(DeploymentError(it.id, e.message ?: ""))
+                    tracker.deploymentResult.errors.add(DeploymentError(it.ownerId, e.message ?: ""))
                     emptyList()
                 }
             }
@@ -470,8 +471,9 @@ open class InteractiveDeployClient(
         uploadAttachment: (Attachment, IcmPath, ByteArray) -> OperationResult,
         uploadDisplayRule: (DisplayRule, IcmPath, ByteArray) -> OperationResult,
     ): DeploymentResult {
-        deployImagesAndAttachments(documentObjects, tracker, uploadImage, uploadAttachment)
-        deployDisplayRules(documentObjects, tracker, uploadDisplayRule)
+        val contents = documentObjects.map { it.toContentRefs() }
+        deployImagesAndAttachments(contents, tracker, uploadImage, uploadAttachment)
+        deployDisplayRules(contents, tracker, uploadDisplayRule)
 
         for (it in documentObjects) {
             val targetPath = resourcePathProvider.getDocumentObjectPath(it)
@@ -607,15 +609,14 @@ open class InteractiveDeployClient(
         }
     }
 
-    private fun DocumentObject.getAllExternalDisplayRules(
-        inheritedBaseTemplate: BaseTemplateLocation? = null,
-        inheritedVariableStructureRef: VariableStructureRef? = null,
+    private fun collectExternalDisplayRules(
+        refs: Collection<Ref>,
+        baseTemplate: BaseTemplateLocation?,
+        variableStructureRef: VariableStructureRef?,
     ): List<EnrichedDisplayRule> {
         val resources = mutableListOf<EnrichedDisplayRule>()
-        val effectiveBaseTemplate = this.baseTemplate ?: inheritedBaseTemplate
-        val effectiveVariableStructureRef = this.variableStructureRef ?: inheritedVariableStructureRef
 
-        this.collectRefs().forEach {
+        refs.forEach {
             when (it) {
                 is DisplayRuleRef -> {
                     val model = displayRuleRepository.find(it.id)
@@ -623,14 +624,20 @@ open class InteractiveDeployClient(
 
                     val resolvedModel = model.resolveTarget(displayRuleRepository::findOrFail)
                     if (!resolvedModel.internal) {
-                        resources.add(EnrichedDisplayRule(model, effectiveBaseTemplate, effectiveVariableStructureRef))
+                        resources.add(EnrichedDisplayRule(model, baseTemplate, variableStructureRef))
                     }
                 }
                 is DocumentObjectRef -> {
                     val model = documentObjectRepository.find(it.id)
                         ?: error("Unable to collect resource references because inner document object '${it.id}' was not found.")
 
-                    resources.addAll(model.getAllExternalDisplayRules(effectiveBaseTemplate, effectiveVariableStructureRef))
+                    resources.addAll(
+                        collectExternalDisplayRules(
+                            model.collectRefs(),
+                            model.baseTemplate ?: baseTemplate,
+                            model.variableStructureRef ?: variableStructureRef,
+                        )
+                    )
                 }
                 is ParagraphStyleRef, is AttachmentRef, is ImageRef, is TextStyleRef, is VariableRef, is VariableStructureRef, is BaseTemplateRef -> {}
             }

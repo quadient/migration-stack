@@ -14,6 +14,7 @@ import com.quadient.migration.api.dto.migrationmodel.DisplayRule
 import com.quadient.migration.api.dto.migrationmodel.Image
 import com.quadient.migration.api.dto.migrationmodel.ImageRef
 import com.quadient.migration.api.dto.migrationmodel.ParagraphStyleRef
+import com.quadient.migration.api.dto.migrationmodel.Ref
 import com.quadient.migration.api.dto.migrationmodel.ResourceRef
 import com.quadient.migration.api.dto.migrationmodel.TextStyleRef
 import com.quadient.migration.api.dto.migrationmodel.VariableRef
@@ -130,7 +131,7 @@ sealed class DeployClient(
         val ordered = if (skipDependencies) {
             refInheritanceService.apply(deployOrder(documentObjects))
         } else {
-            val dependencies = documentObjects.flatMap { it.findDependencies() }.filter { it.internal != true }
+            val dependencies = documentObjects.flatMap { findDependencies(it.collectRefs()) }.filter { it.internal != true }
             refInheritanceService.apply(deployOrder((documentObjects + dependencies).toSet().toList()))
         }
 
@@ -144,17 +145,19 @@ sealed class DeployClient(
 
     protected open fun prepareDocumentObjectsDeployment(documentObjects: List<DocumentObject>) {}
 
+    protected fun DocumentObject.toContentRefs() = ContentRefs(id, collectRefs(), baseTemplate, variableStructureRef)
+
     protected fun deployImagesAndAttachments(
-        documentObjects: List<DocumentObject>,
+        contents: List<ContentRefs>,
         tracker: ResultTracker,
         deployImageCb: (Image, IcmPath, ByteArray) -> OperationResult,
         deployAttachmentCb: (Attachment, IcmPath, ByteArray) -> OperationResult,
     ) {
-        val allResourceRefs = documentObjects.flatMap {
+        val allResourceRefs = contents.flatMap {
             try {
-                it.getAllDocumentObjectResourceRefs()
+                collectResourceRefs(it.refs)
             } catch (e: IllegalStateException) {
-                tracker.deploymentResult.errors.add(DeploymentError(it.id, e.message ?: ""))
+                tracker.deploymentResult.errors.add(DeploymentError(it.ownerId, e.message ?: ""))
                 emptyList()
             }
         }.map { resolveAlias(it, imageRepository, attachmentRepository) }
@@ -375,9 +378,9 @@ sealed class DeployClient(
         }
     }
 
-    private fun DocumentObject.findDependencies(): List<DocumentObject> {
+    private fun findDependencies(refs: Collection<Ref>): List<DocumentObject> {
         val dependencies = mutableListOf<DocumentObject>()
-        this.collectRefs().forEach { ref ->
+        refs.forEach { ref ->
             when (ref) {
                 is DisplayRuleRef, is TextStyleRef, is ParagraphStyleRef, is VariableRef, is VariableStructureRef, is BaseTemplateRef -> {}
                 is ImageRef -> {}
@@ -387,17 +390,17 @@ sealed class DeployClient(
                     if (shouldIncludeDependency(model)) {
                         dependencies.add(model)
                     }
-                    dependencies.addAll(model.findDependencies())
+                    dependencies.addAll(findDependencies(model.collectRefs()))
                 }
             }
         }
         return dependencies
     }
 
-    private fun DocumentObject.getAllDocumentObjectResourceRefs(): List<ResourceRef> {
+    private fun collectResourceRefs(refs: Collection<Ref>): List<ResourceRef> {
         val resources = mutableListOf<ResourceRef>()
 
-        this.collectRefs().forEach { ref ->
+        refs.forEach { ref ->
             when (ref) {
                 is DisplayRuleRef, is TextStyleRef, is ParagraphStyleRef, is VariableRef, is VariableStructureRef, is BaseTemplateRef -> {}
                 is ResourceRef -> resources.add(ref)
@@ -406,7 +409,7 @@ sealed class DeployClient(
                         ?: error("Unable to collect resource references because inner document object '${ref.id}' was not found.")
 
                     if (documentObjectBuilder.shouldIncludeInternalDependency(model)) {
-                        resources.addAll(model.getAllDocumentObjectResourceRefs())
+                        resources.addAll(collectResourceRefs(model.collectRefs()))
                     }
                 }
             }

@@ -158,7 +158,7 @@ class DesignerDeployClient(
         uploadAttachment: (Attachment, IcmPath, ByteArray) -> OperationResult,
         uploadDisplayRule: (DisplayRule, IcmPath, ByteArray) -> OperationResult,
     ): DeploymentResult {
-        deployImagesAndAttachments(documentObjects, tracker, uploadImage, uploadAttachment)
+        deployImagesAndAttachments(documentObjects.map { it.toContentRefs() }, tracker, uploadImage, uploadAttachment)
 
         for (it in documentObjects) {
             val targetPath = resourcePathProvider.getDocumentObjectPath(it)
