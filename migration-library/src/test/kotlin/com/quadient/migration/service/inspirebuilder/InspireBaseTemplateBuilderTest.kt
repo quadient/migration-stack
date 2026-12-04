@@ -19,6 +19,7 @@ import com.quadient.migration.service.deploy.utility.RefInheritanceServiceImpl
 import com.quadient.migration.service.ipsclient.IpsService
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.Color
+import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.IcmPath
 import com.quadient.migration.shared.millimeters
 import com.quadient.migration.tools.aProjectConfig
@@ -355,6 +356,30 @@ class InspireBaseTemplateBuilderTest {
         // then
         val bodyFlowId = result["Flow"].first { it["Name"]?.stringValue() == "Body" }["Id"].stringValue()
         result["Pages"]["MainFlow"].stringValue().shouldBeEqualTo(bodyFlowId)
+    }
+
+    @Test
+    fun `buildBaseTemplate does not pick an area with base template content placement as the main flow`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1")
+            .addPage {
+                name("Page 1")
+                addArea("Header") {
+                    position { left(0.millimeters()); top(0.millimeters()); width(210.millimeters()); height(20.millimeters()) }
+                }
+                addArea("Body") {
+                    position { left(0.millimeters()); top(20.millimeters()); width(210.millimeters()); height(250.millimeters()) }
+                    contentPlacement(ContentPlacement.BaseTemplateEditable)
+                }
+            }
+            .build()
+
+        // when
+        val result = subject.buildBaseTemplate(baseTemplate).let { xmlMapper.readTree(it.trimIndent()) }["Layout"]["Layout"]
+
+        // then
+        val headerFlowId = result["Flow"].first { it["Name"]?.stringValue() == "Header" }["Id"].stringValue()
+        result["Pages"]["MainFlow"].stringValue().shouldBeEqualTo(headerFlowId)
     }
 
     @Test

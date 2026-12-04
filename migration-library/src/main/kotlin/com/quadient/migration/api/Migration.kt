@@ -33,6 +33,7 @@ import com.quadient.migration.service.deploy.utility.DeployOrderImpl
 import com.quadient.migration.service.deploy.utility.RefInheritanceServiceImpl
 import com.quadient.migration.service.deploy.utility.ProgressReporterImpl
 import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder
+import com.quadient.migration.service.inspirebuilder.BaseTemplateContentResolver
 import com.quadient.migration.service.inspirebuilder.InspireBaseTemplateBuilder
 import com.quadient.migration.service.inspirebuilder.InspireVariableStructureBuilder
 import com.quadient.migration.service.ipsclient.IpsService
@@ -125,6 +126,7 @@ class Migration(val config: MigConfig, val projectConfig: ProjectConfig) {
         single<PreviewProvider>()
         single<InspireVariableStructureBuilder>()
         single<InspireBaseTemplateBuilder>()
+        single<BaseTemplateContentResolver>()
     }
 
     private val koinApp: KoinApplication = when (projectConfig.inspireOutput) {

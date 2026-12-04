@@ -85,7 +85,7 @@ class InspireBaseTemplateBuilder(
                     areaSize = it.width.toMeters() * it.height.toMeters()
                 }
 
-                if (pageIndex == 0 && areaSize > mainFlowSize) {
+                if (pageIndex == 0 && !area.contentPlacement.isBaseTemplate && areaSize > mainFlowSize) {
                     mainFlow = flow
                     mainFlowSize = areaSize
                 }
@@ -93,6 +93,9 @@ class InspireBaseTemplateBuilder(
         }
 
         mainFlow?.let { layout.pages.setMainFlow(it) }
+        if (mainFlow == null && baseTemplate.pages.firstOrNull()?.areas.orEmpty().any { it.contentPlacement.isBaseTemplate }) {
+            logger.warn("Base template '${baseTemplate.nameOrId()}' has no main flow: all areas of its first page have their content placement in the base template.")
+        }
 
         enrichFromDocumentObjects(channelModels, variableStructureId, layout)
 

@@ -2,6 +2,7 @@ package com.quadient.migration.service.inspirebuilder
 
 import tools.jackson.dataformat.xml.XmlMapper
 import tools.jackson.module.kotlin.KotlinModule
+import com.quadient.migration.api.InspireOutput
 import com.quadient.migration.api.ProjectConfig
 import com.quadient.migration.api.dto.migrationmodel.DisplayRule
 import com.quadient.migration.api.dto.migrationmodel.DocumentContent
@@ -15,6 +16,7 @@ import com.quadient.migration.api.dto.migrationmodel.Tabs
 import com.quadient.migration.api.dto.migrationmodel.TextStyle
 import com.quadient.migration.api.dto.migrationmodel.Variable
 import com.quadient.migration.api.dto.migrationmodel.VariableStructure
+import com.quadient.migration.api.dto.migrationmodel.builder.BaseTemplateBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.DisplayRuleBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.DocumentObjectBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.EmailObjectBuilder
@@ -43,6 +45,7 @@ import com.quadient.migration.service.ipsclient.IpsService
 import com.quadient.migration.shared.Alignment
 import com.quadient.migration.shared.BinOp.*
 import com.quadient.migration.shared.ColumnDistribution
+import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.DataType
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.DocumentObjectType.*
@@ -1088,6 +1091,57 @@ class InteractiveDocumentObjectBuilderTest {
         interactiveFlowParagraphs[2]["T"][""].stringValue().shouldBeEqualTo("interactive flow text 3")
         result["Flow"].first { it["Id"].stringValue() == interactiveFlowContentFlowId }["Name"].stringValue()
             .shouldBeEqualTo("T_1_Flow BT 1")
+    }
+
+    @Test
+    fun `build template skips area content of flows whose content placement is in the base template`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1").addPage {
+            addArea("Logo") {}
+            addArea("Footer") { contentPlacement(ContentPlacement.BaseTemplateLocked) }
+        }.build()
+        every { baseTemplateRepository.findOrFail("BT_1") } returns baseTemplate
+        val template = DocumentObjectBuilder("T_1", Template).baseTemplateRef("BT_1").content(listOf(
+            AreaBuilder().paragraph { string("logo text") }.interactiveFlowName("Logo").build(),
+            AreaBuilder().paragraph { string("footer text") }.interactiveFlowName("Footer").build(),
+            AreaBuilder().paragraph { string("main text") }.build(),
+        )).build()
+        // The locked base area is not an interactive flow of the deployed base template: only Logo is.
+        every { ipsService.wfd2xml(any<IcmPath>()) } returns """<Workflow><Layout><Layout>
+            <Flow><Id>79</Id><Name>Letter Content</Name></Flow>
+            <Flow><Id>80</Id><Name>Logo</Name></Flow>
+            <Pages>
+                <InteractiveFlow><FlowId>79</FlowId><FlowType>Normal</FlowType></InteractiveFlow>
+                <InteractiveFlow><FlowId>80</FlowId><FlowType>Normal</FlowType></InteractiveFlow>
+            </Pages>
+        </Layout></Layout></Workflow>"""
+
+        // when
+        val result = subject.buildDocumentObject(template)
+
+        // then
+        result.contains("logo text").shouldBeEqualTo(true)
+        result.contains("main text").shouldBeEqualTo(true)
+        result.contains("footer text").shouldBeEqualTo(false)
+    }
+
+    @Test
+    fun `build template for evolve fails when an area targets a flow whose content placement is in the base template`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1").addPage {
+            addArea("Footer") { contentPlacement(ContentPlacement.BaseTemplateEditable) }
+        }.build()
+        every { baseTemplateRepository.findOrFail("BT_1") } returns baseTemplate
+        val template = DocumentObjectBuilder("T_1", Template).baseTemplateRef("BT_1").content(listOf(
+            AreaBuilder().paragraph { string("footer text") }.interactiveFlowName("Footer").build(),
+        )).build()
+
+        // when
+        val evolveSubject = anEvolveSubject(config.copy(inspireOutput = InspireOutput.Evolve))
+        val error = assertThrows<IllegalStateException> { evolveSubject.buildDocumentObject(template) }
+
+        // then
+        error.message.orEmpty().contains("not supported for Evolve output").shouldBeEqualTo(true)
     }
 
     @Test
@@ -2284,7 +2338,7 @@ class InteractiveDocumentObjectBuilderTest {
         return this
     }
 
-    private fun anEvolveSubject(): InteractiveDocumentObjectBuilder {
+    private fun anEvolveSubject(config: ProjectConfig = this.config): InteractiveDocumentObjectBuilder {
         val evolvePathProvider = EvolveResourcePathProvider(config)
         return InteractiveDocumentObjectBuilder(
             documentObjectRepository,
@@ -2299,6 +2353,7 @@ class InteractiveDocumentObjectBuilderTest {
             evolvePathProvider,
             EvolveIcmDataCache(ipsService, evolvePathProvider),
             baseTemplateRepository,
+            BaseTemplateContentResolver(documentObjectRepository, baseTemplateRepository),
         )
     }
 
@@ -2315,5 +2370,6 @@ class InteractiveDocumentObjectBuilderTest {
         resourcePathProvider,
         icmDataCache,
         baseTemplateRepository,
+        BaseTemplateContentResolver(documentObjectRepository, baseTemplateRepository),
     )
 }
