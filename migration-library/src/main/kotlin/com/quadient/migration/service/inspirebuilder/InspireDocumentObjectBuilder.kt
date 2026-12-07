@@ -141,9 +141,12 @@ abstract class InspireDocumentObjectBuilder(
 
     abstract fun shouldIncludeInternalDependency(documentObject: DocumentObject): Boolean
 
-    fun collectLanguages(documentObject: DocumentObject): List<String> {
+    fun collectLanguages(documentObject: DocumentObject): List<String> =
+        collectLanguages(documentObject.content, setOf(documentObject.id))
+
+    fun collectLanguages(content: List<DocumentContent>, visitedIds: Set<String> = emptySet()): List<String> {
         val languages = mutableSetOf<String>()
-        val visitedDocumentObjectIds = mutableSetOf(documentObject.id)
+        val visitedDocumentObjectIds = visitedIds.toMutableSet()
 
         fun List<TableRow>.flattenRows(): List<Table.Row> =
             flatMap { row ->
@@ -227,7 +230,7 @@ abstract class InspireDocumentObjectBuilder(
             }
         }
 
-        collectLanguagesFromContent(documentObject.content)
+        collectLanguagesFromContent(content)
 
         val defaultLanguage = projectConfig.defaultLanguage
         return languages.sortedWith(compareBy<String> { it != defaultLanguage }.thenBy { it })

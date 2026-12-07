@@ -1,5 +1,6 @@
 package com.quadient.migration.service.inspirebuilder
 
+import com.quadient.migration.api.dto.migrationmodel.DocumentContent
 import com.quadient.migration.api.dto.migrationmodel.EmailOptions
 import com.quadient.migration.api.dto.migrationmodel.SmsOptions
 import com.quadient.migration.api.dto.migrationmodel.StringValue
@@ -8,6 +9,7 @@ import com.quadient.migration.api.dto.migrationmodel.VariableStructureRef
 import com.quadient.migration.api.dto.migrationmodel.builder.BaseTemplateBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.DocumentObjectBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.EmailObjectBuilder
+import com.quadient.migration.api.dto.migrationmodel.builder.ParagraphBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.SmsObjectBuilder
 import com.quadient.migration.api.repository.BaseTemplateRepository
 import com.quadient.migration.api.repository.DocumentObjectRepository
@@ -32,8 +34,10 @@ import com.quadient.migration.tools.shouldNotBeNull
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import com.quadient.wfdxml.api.module.Layout
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import tools.jackson.databind.JsonNode
 import tools.jackson.dataformat.xml.XmlMapper
 import tools.jackson.module.kotlin.KotlinModule
@@ -48,6 +52,7 @@ class InspireBaseTemplateBuilderTest {
     private val variableRepository = mockk<VariableRepository>()
     private val variableStructureRepository = mockk<VariableStructureRepository>()
     private val refInheritanceService = RefInheritanceServiceImpl(documentObjectRepository)
+    private val documentObjectBuilder = mockk<InspireDocumentObjectBuilder>()
     private val subject = InspireBaseTemplateBuilder(
         icmDataCache,
         resourcePathProvider,
@@ -55,6 +60,7 @@ class InspireBaseTemplateBuilderTest {
         documentObjectRepository,
         InspireVariableStructureBuilder(variableRepository, variableStructureRepository, config),
         refInheritanceService,
+        documentObjectBuilder,
     )
     private val xmlMapper = XmlMapper.builder().addModule(KotlinModule.Builder().build()).build()
 
@@ -76,6 +82,7 @@ class InspireBaseTemplateBuilderTest {
         every { documentObjectRepository.listAll() } returns emptyList()
         every { documentObjectRepository.find(any()) } returns null
         every { variableStructureRepository.find(any()) } returns null
+        every { documentObjectBuilder.collectLanguages(any<List<DocumentContent>>(), any()) } returns emptyList()
     }
 
     @Test
@@ -98,6 +105,7 @@ class InspireBaseTemplateBuilderTest {
             documentObjectRepository,
             InspireVariableStructureBuilder(variableRepository, variableStructureRepository, customConfig),
             refInheritanceService,
+            documentObjectBuilder,
         )
 
         subject.buildBaseTemplate(BaseTemplateBuilder("BT_1").build())
@@ -191,6 +199,7 @@ class InspireBaseTemplateBuilderTest {
             documentObjectRepository,
             InspireVariableStructureBuilder(variableRepository, variableStructureRepository, customConfig),
             refInheritanceService,
+            documentObjectBuilder,
         )
         val dataDefinitionPath = givenDeployedDataDefinition(aVariableStructure("VS_1", name = "Structure"))
 
@@ -380,6 +389,65 @@ class InspireBaseTemplateBuilderTest {
         // then
         val headerFlowId = result["Flow"].first { it["Name"]?.stringValue() == "Header" }["Id"].stringValue()
         result["Pages"]["MainFlow"].stringValue().shouldBeEqualTo(headerFlowId)
+    }
+
+    @Test
+    fun `buildBaseTemplate builds base content into its flows and does not register locked flows as interactive`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1").addPage {
+            addArea("Body")
+            addArea("Header") { contentPlacement(ContentPlacement.BaseTemplateEditable) }
+            addArea("Footer") { contentPlacement(ContentPlacement.BaseTemplateLocked) }
+        }.build()
+        val headerContent = listOf(ParagraphBuilder().string("header").build())
+        val footerContent = listOf(ParagraphBuilder().string("footer").build())
+        every { documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), any(), any(), any(), any()) } answers {
+            listOf(firstArg<Layout>().addFlow().setName(arg<String>(3)))
+        }
+
+        // when
+        val result = subject.buildBaseTemplate(
+            baseTemplate,
+            listOf(
+                BaseAreaContent("Header", headerContent, listOf("T_1"), emptyList()),
+                BaseAreaContent("Footer", footerContent, listOf("T_1"), emptyList()),
+            ),
+        ).let { xmlMapper.readTree(it.trimIndent()) }["Layout"]["Layout"]
+
+        // then
+        fun flowIdOf(name: String) = result["Flow"].first { it["Name"]?.stringValue() == name }["Id"].stringValue()
+        result["Pages"]["InteractiveFlow"].toList().map { it["FlowId"].stringValue() }
+            .shouldBeEqualTo(listOf(flowIdOf("Body"), flowIdOf("Header")))
+        flowIdOf("BT_1_Header")
+        flowIdOf("BT_1_Footer")
+        verify(exactly = 1) {
+            documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), headerContent, "BT_1_Header", any(), any())
+        }
+        verify(exactly = 1) {
+            documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), footerContent, "BT_1_Footer", any(), any())
+        }
+    }
+
+    @Test
+    fun `base template builder rejects duplicate interactive flow names across pages`() {
+        val error = assertThrows<IllegalArgumentException> {
+            BaseTemplateBuilder("BT_1")
+                .addPage { addArea("Body"); addArea("Footer") }
+                .addPage { addArea("Footer") }
+                .build()
+        }
+
+        error.message.orEmpty().contains("'Footer'").shouldBeEqualTo(true)
+    }
+
+    @Test
+    fun `buildBaseTemplate fails on duplicate interactive flow names`() {
+        val page = BaseTemplateBuilder("BT_1").addPage { addArea("Body") }.build().pages.single()
+        val baseTemplate = BaseTemplateBuilder("BT_1").build().copy(pages = listOf(page, page))
+
+        val error = assertThrows<IllegalArgumentException> { subject.buildBaseTemplate(baseTemplate) }
+
+        error.message.orEmpty().contains("'Body'").shouldBeEqualTo(true)
     }
 
     @Test

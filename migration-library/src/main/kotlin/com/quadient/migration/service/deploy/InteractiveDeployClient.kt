@@ -16,6 +16,7 @@ import com.quadient.migration.api.dto.migrationmodel.Image
 import com.quadient.migration.api.dto.migrationmodel.ImageRef
 import com.quadient.migration.api.dto.migrationmodel.ParagraphStyleRef
 import com.quadient.migration.api.dto.migrationmodel.Ref
+import com.quadient.migration.api.dto.migrationmodel.RefValidatable
 import com.quadient.migration.api.dto.migrationmodel.TextStyleRef
 import com.quadient.migration.api.dto.migrationmodel.VariableRef
 import com.quadient.migration.api.dto.migrationmodel.VariableStructure
@@ -45,6 +46,7 @@ import com.quadient.migration.service.deploy.utility.DeployOrderImpl
 import com.quadient.migration.service.deploy.utility.RefInheritanceServiceImpl
 import com.quadient.migration.service.deploy.utility.ProgressReporterImpl
 import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder
+import com.quadient.migration.service.inspirebuilder.BaseTemplateContentResolver
 import com.quadient.migration.service.inspirebuilder.InspireBaseTemplateBuilder
 import com.quadient.migration.service.inspirebuilder.InspireVariableStructureBuilder
 import com.quadient.migration.service.ipsclient.IpsService
@@ -99,6 +101,7 @@ open class InteractiveDeployClient(
     ipsService: IpsService,
     storage: Storage,
     private val inspireVariableStructureBuilder: InspireVariableStructureBuilder,
+    protected val baseTemplateContentResolver: BaseTemplateContentResolver,
 ) : DeployClient(
     projectConfig,
     metadataValidator,
@@ -308,12 +311,39 @@ open class InteractiveDeployClient(
                 continue
             }
 
-            val wfdXml = baseTemplateBuilder.buildBaseTemplate(baseTemplate)
+            val contents = baseTemplateContentResolver.resolve(baseTemplate)
+            val warnings = contents.flatMap { it.warnings }
+            warnings.forEach { logger.warn(it) }
+
+            val wfdXml = try {
+                baseTemplateBuilder.buildBaseTemplate(baseTemplate, contents)
+            } catch (e: Exception) {
+                val message = "Failed to build base template '${baseTemplate.nameOrId()}': ${e.message}"
+                logger.error(message)
+                tracker.errorBaseTemplate(baseTemplate.id, targetPath, message)
+                continue
+            }
+
+            val contentRefs = listOf(
+                ContentRefs(
+                    baseTemplate.id,
+                    contents.flatMap { it.content }.flatMap { (it as? RefValidatable)?.collectRefs().orEmpty() },
+                    BaseTemplateRef(baseTemplate.id),
+                    baseTemplate.variableStructureRef,
+                )
+            )
+            deployImagesAndAttachments(contentRefs, tracker, ::uploadImage, ::uploadAttachment)
+            deployDisplayRules(contentRefs, tracker, ::uploadDisplayRule)
 
             when (val result = ipsService.xml2wfd(wfdXml, targetPath)) {
                 is OperationResult.Success -> {
                     logger.debug("Deployment of base template '${baseTemplate.nameOrId()}' to $targetPath is successful.")
-                    tracker.deployedBaseTemplate(baseTemplate.id, targetPath)
+                    tracker.deployedBaseTemplate(baseTemplate.id, targetPath, warnings)
+
+                    deployDocumentObjectsInternal(
+                        externalDependencies(contentRefs), tracker,
+                        ::uploadDocumentObject, ::uploadImage, ::uploadAttachment, ::uploadDisplayRule,
+                    )
                 }
 
                 is OperationResult.Failure -> {

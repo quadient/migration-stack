@@ -10,6 +10,7 @@ import com.quadient.migration.shared.BaseTemplatePage
 import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.Position
 import com.quadient.migration.shared.Size
+import com.quadient.migration.shared.requireUniqueInteractiveFlowNames
 
 @DslMarker
 annotation class BaseTemplateBuilderDsl
@@ -44,13 +45,16 @@ class BaseTemplateBuilder(id: String) : DtoBuilderBase<BaseTemplate, BaseTemplat
     fun addPages(pages: List<Page>) = apply { this.pages.addAll(pages) }
 
     override fun build(): BaseTemplate {
+        val builtPages = pages.map(Page::build)
+        builtPages.requireUniqueInteractiveFlowNames(id)
+
         return BaseTemplate(
             id = id,
             name = name,
             originLocations = originLocations,
             customFields = customFields,
             targetFolder = targetFolder,
-            pages = pages.map(Page::build),
+            pages = builtPages,
             variableStructureRef = variableStructureRef,
         )
     }

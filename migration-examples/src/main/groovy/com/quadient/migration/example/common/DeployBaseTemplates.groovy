@@ -25,7 +25,7 @@ if (!deploymentResult.deployed.empty) {
 
 if (!deploymentResult.warnings.empty) {
     for (def item : deploymentResult.warnings) {
-        log.warn "Item '${item.id}' deployed with warning: ${item.message}"
+        log.warn "Item '${item.id}' ${item.deployed ? 'deployed' : 'not deployed'} with warning: ${item.message}"
     }
 }
 

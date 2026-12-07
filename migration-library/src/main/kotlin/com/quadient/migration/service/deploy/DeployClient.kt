@@ -147,6 +147,11 @@ sealed class DeployClient(
 
     protected fun DocumentObject.toContentRefs() = ContentRefs(id, collectRefs(), baseTemplate, variableStructureRef)
 
+    protected fun externalDependencies(contents: List<ContentRefs>): List<DocumentObject> {
+        val dependencies = contents.flatMap { findDependencies(it.refs) }.filter { it.internal != true }
+        return refInheritanceService.apply(deployOrder(dependencies.distinctBy { it.id }))
+    }
+
     protected fun deployImagesAndAttachments(
         contents: List<ContentRefs>,
         tracker: ResultTracker,

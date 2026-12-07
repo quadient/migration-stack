@@ -74,7 +74,7 @@ class EvolveDeployClient(
     ipsService: IpsService,
     storage: Storage,
     variableStructureBuilder: InspireVariableStructureBuilder,
-    private val baseTemplateContentResolver: BaseTemplateContentResolver,
+    baseTemplateContentResolver: BaseTemplateContentResolver,
 ) : InteractiveDeployClient(
     projectConfig,
     resourcePathProvider,
@@ -100,6 +100,7 @@ class EvolveDeployClient(
     ipsService,
     storage,
     variableStructureBuilder,
+    baseTemplateContentResolver,
 ) {
     private companion object {
         val STYLE_DEFINITION_MASTER = "icm://Interactive/StandardPackage/CompanyStyles/StyleDefinition.wfd".toIcmPath()
