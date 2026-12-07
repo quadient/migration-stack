@@ -1,14 +1,25 @@
 package com.quadient.migration.service.inspirebuilder
 
+import com.quadient.migration.api.dto.migrationmodel.StringValue
+import com.quadient.migration.api.dto.migrationmodel.Variable
+import com.quadient.migration.api.dto.migrationmodel.VariableRef
+import com.quadient.migration.api.dto.migrationmodel.VariableStringContent
+import com.quadient.migration.api.dto.migrationmodel.VariableStructure
 import com.quadient.migration.service.IcmDataCache
 import com.quadient.migration.shared.Color
 import com.quadient.migration.shared.IcmPath
+import com.quadient.migration.shared.LiteralPath
+import com.quadient.migration.shared.VariablePath
+import com.quadient.migration.shared.VariableRefPath
 import com.quadient.wfdxml.api.layoutnodes.FillStyle
 import com.quadient.wfdxml.api.layoutnodes.Flow
 import com.quadient.wfdxml.api.layoutnodes.Font
 import com.quadient.wfdxml.api.layoutnodes.Image
 import com.quadient.wfdxml.api.layoutnodes.LocationType
+import com.quadient.wfdxml.api.layoutnodes.data.Data
 import com.quadient.wfdxml.api.layoutnodes.data.DataType
+import com.quadient.wfdxml.api.layoutnodes.data.Variable as WfdXmlVariable
+import com.quadient.wfdxml.api.layoutnodes.data.VariableKind
 import com.quadient.wfdxml.api.layoutnodes.font.SubFont
 import com.quadient.wfdxml.api.module.Layout
 import com.quadient.wfdxml.internal.Group
@@ -316,3 +327,89 @@ private fun Document.toXmlString(): String {
 private fun Node.firstElementChildByTag(tag: String): Element? =
     (0 until childNodes.length).asSequence().map { childNodes.item(it) }.filterIsInstance<Element>()
         .firstOrNull { it.tagName == tag }
+
+fun getOrCreateVariable(
+    data: Data, variableName: String, variableModel: Variable, variablePath: String
+): WfdXmlVariable {
+    val variable = getVariable(data as DataImpl, variableName, variablePath)
+    return variable ?: data.addVariable().setName(variableName).setKind(VariableKind.DISCONNECTED)
+        .setDataType(getDataType(variableModel.dataType)).setExistingParentId(variablePath)
+        .setValueIfAvailable(variableModel)
+}
+
+sealed interface ScriptResult {
+    data class Success(val variableScript: String) : ScriptResult {
+        override fun toString() = variableScript
+    }
+
+    data class Failure(val variableName: String) : ScriptResult {
+        override fun toString() = variableName
+    }
+}
+
+fun variableToScript(
+    id: String, layout: Layout?, variableStructure: VariableStructure, findVar: (String) -> Variable
+): ScriptResult {
+    val variableModel = findVar(id)
+    val variablePathData = variableStructure.structure[id]
+    val resolvedPath = variablePathData?.path?.resolve(variableStructure, findVar)?.takeIf { it.isNotBlank() }
+    return if (resolvedPath.isNullOrBlank()) {
+        ScriptResult.Failure(variablePathData?.name ?: variableModel.nameOrId())
+    } else {
+        val variableName = variablePathData.name ?: variableModel.nameOrId()
+
+        if (layout != null) {
+            getOrCreateVariable(layout.data, variableName, variableModel, resolvedPath)
+        }
+
+        ScriptResult.Success((resolvedPath.split(".") + variableName).joinToString(".") { pathPart ->
+            when (pathPart.lowercase()) {
+                "value" -> "Current"
+                "data" -> "DATA"
+                else -> sanitizeVariablePart(if (pathPart.first().isDigit()) "_$pathPart" else pathPart)
+            }
+        })
+    }
+}
+
+internal fun variableStringContentToScript(
+    variableStringContent: List<VariableStringContent>,
+    layout: Layout,
+    variableStructure: VariableStructure,
+    findVar: (String) -> Variable
+): String {
+    val scriptParts = variableStringContent.map {
+        when (it) {
+            is StringValue -> toScriptStringLiteral(it.value)
+            is VariableRef -> {
+                when (val variableScript = variableToScript(it.id, layout, variableStructure, findVar)) {
+                    is ScriptResult.Success -> "$variableScript.toString()"
+                    is ScriptResult.Failure -> toScriptStringLiteral("$${variableScript.variableName}$")
+                }
+            }
+        }
+    }
+
+    return "return ${scriptParts.joinToString(" + ")};"
+}
+
+internal fun VariablePath.resolve(variableStructure: VariableStructure, findVariable: (String) -> Variable): String? {
+    return when (this) {
+        is LiteralPath -> this.path
+        is VariableRefPath -> {
+            val parentVarPathData = variableStructure.structure[this.variableId] ?: return null
+            val parentVarPath =
+                parentVarPathData.path.resolve(variableStructure, findVariable)?.takeIf { it.isNotBlank() }
+                    ?: return null
+
+            val parentVar = findVariable(this.variableId)
+            val parentVarName = parentVarPathData.name ?: parentVar.nameOrId()
+
+            when (parentVar.dataType) {
+                DataTypeModel.Array -> "$parentVarPath.$parentVarName.Value"
+                DataTypeModel.SubTree -> "$parentVarPath.$parentVarName"
+                else -> error("Variable '${this.variableId}' of type ${parentVar.dataType} is used in path. Only Array and Subtree can be referenced.")
+            }
+        }
+    }
+}

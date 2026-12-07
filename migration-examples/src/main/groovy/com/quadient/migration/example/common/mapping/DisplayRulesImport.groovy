@@ -11,6 +11,7 @@ import com.quadient.migration.api.dto.migrationmodel.MappingItem
 import com.quadient.migration.example.common.util.Csv
 import com.quadient.migration.example.common.util.Mapping
 import com.quadient.migration.service.deploy.utility.ResourceType
+import com.quadient.migration.shared.SkipOptions
 
 import groovy.transform.Field
 import org.slf4j.Logger
@@ -76,6 +77,11 @@ static void run(Migration migration, File file) {
         } else if (csvStatus == "Deployed" && status?.class?.simpleName != "Deployed") {
             migration.statusTrackingRepository.deployed(existingRule.id, deploymentId, now, ResourceType.DisplayRule, null, output, [reason: "Manual"])
         }
+
+        boolean newSkip = Csv.deserialize(values.get("skip"), boolean)
+        def newSkipReason = Csv.deserialize(values.get("skipReason"), String.class)
+        def newSkipPlaceholder = Csv.deserialize(values.get("skipPlaceholder"), String.class)
+        existingMapping.skip = new SkipOptions(newSkip, newSkipPlaceholder, newSkipReason)
 
         mappings[id] = existingMapping
         if (total > 1000 && mappings.size() % 1000 == 0) {

@@ -263,6 +263,7 @@ sealed class MappingItemEntity {
         val baseTemplate: BaseTemplateLocationEntity?,
         val variableStructureRef: String?,
         var internal: Boolean?,
+        var skip: SkipOptions? = null,
     ) : MappingItemEntity() {
         fun apply(item: DisplayRuleModel): DisplayRuleModel {
             return item.copy(
@@ -271,7 +272,8 @@ sealed class MappingItemEntity {
                 baseTemplate = baseTemplate?.let { BaseTemplateLocation.fromDb(it) },
                 variableStructureRef = variableStructureRef?.let { VariableStructureRef(it) },
                 targetId = targetId?.let { DisplayRuleRef(it) },
-                internal = internal ?: true
+                internal = internal ?: true,
+                skip = skip ?: SkipOptions(false, null, null),
             )
         }
     }
@@ -497,6 +499,7 @@ sealed class MappingItemEntity {
                 variableStructureRef = this.variableStructureRef,
                 targetFolder = this.targetFolder,
                 baseTemplate = this.baseTemplate?.let { BaseTemplateLocation.fromDb(it) },
+                skip = this.skip,
             )
 
             is Table -> MappingItem.Table(

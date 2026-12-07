@@ -34,7 +34,7 @@ static void run(Migration migration, File displayRuleDstPath) {
     displayRuleDstPath.createParentDirectories()
 
     displayRuleDstPath.withWriter { wr ->
-        def headers = ["id", "name", "internal", "baseTemplate", "targetFolder", "targetId", "variableStructureRef", "status", Mapping.displayHeader("originalName", true), Mapping.displayHeader("originLocations", true), Mapping.displayHeader("definition", true)]
+        def headers = ["id", "name", "internal", "baseTemplate", "targetFolder", "targetId", "variableStructureRef", "status", "skip", "skipPlaceholder", "skipReason", Mapping.displayHeader("originalName", true), Mapping.displayHeader("originLocations", true), Mapping.displayHeader("definition", true)]
 
         wr << headers.join(",") << "\n"
 
@@ -56,9 +56,12 @@ static void run(Migration migration, File displayRuleDstPath) {
             sb << ",${Csv.serialize(rule.targetId?.id)}"
             sb << ",${Csv.serialize(rule.variableStructureRef?.id)}"
             sb << ",${Csv.serialize(status?.class?.simpleName)}"
+            sb << ",${Csv.serialize(rule.skip.skipped)}"
+            sb << ",${Csv.serialize(rule.skip.placeholder)}"
+            sb << ",${Csv.serialize(rule.skip.reason)}"
             sb << ",${Csv.serialize(rule.customFields["originalName"])}"
             sb << ",${Csv.serialize(rule.originLocations)}"
-            sb << ",${Csv.serialize(rule.definition?.toCode(ruleVarStructure, migration.variableRepository::findOrFail))}"
+            sb << ",${Csv.serialize(migration.displayRuleBuilder.toCode(rule, ruleVarStructure))}"
 
             wr << sb.toString() << "\n"
         }

@@ -11,14 +11,14 @@ import com.quadient.migration.api.dto.migrationmodel.DisplayRule
 import com.quadient.migration.api.dto.migrationmodel.Variable
 import com.quadient.migration.api.dto.migrationmodel.VariableStructure
 import com.quadient.migration.service.inspirebuilder.ArrayVariable
-import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder
 import com.quadient.migration.service.inspirebuilder.LeafVariable
+import com.quadient.migration.service.inspirebuilder.ScriptResult
 import com.quadient.migration.service.inspirebuilder.SubtreeVariable
 import com.quadient.migration.service.inspirebuilder.VariablePathPart
 import com.quadient.migration.service.inspirebuilder.buildVariableTree
 import com.quadient.migration.service.inspirebuilder.removeDataFromVariablePath
-import com.quadient.migration.service.inspirebuilder.toScript
 import com.quadient.migration.service.inspirebuilder.resolve
+import com.quadient.migration.service.inspirebuilder.toScript
 import com.quadient.migration.service.inspirebuilder.variableToScript
 import kotlinx.serialization.Serializable
 
@@ -171,8 +171,8 @@ data class RuleComparisonDefinition(
                 RuleComparisonDefinition(type = type, negation = negation, items = listOf(left, right))
             } else {
                 val script = comparison.operator.toScript(
-                    InspireDocumentObjectBuilder.ScriptResult.Success(left.getValue()),
-                    InspireDocumentObjectBuilder.ScriptResult.Success(right.getValue())
+                    ScriptResult.Success(left.getValue()),
+                    ScriptResult.Success(right.getValue())
                     )
                 val items = listOf(
                     ValueOperand(value = Str("String('${script.replace("'", "")}')")),
@@ -211,14 +211,14 @@ sealed interface RuleOperand {
                         LiteralDataType.Variable -> {
                             val variableModel = findVar(item.value)
                             when (val script = variableToScript(item.value, null, variableStructure, findVar)) {
-                                is InspireDocumentObjectBuilder.ScriptResult.Success -> {
+                                is ScriptResult.Success -> {
                                     true to VariableOperand(
                                         variableName = script.variableScript.replace("\"", "\\\""),
                                         variableType = variableModel.dataType.toInteractiveDataType()
                                     )
                                 }
 
-                                is InspireDocumentObjectBuilder.ScriptResult.Failure -> {
+                                is ScriptResult.Failure -> {
                                     val variablePathData = variableStructure.structure[item.value]
                                     val variableName = variablePathData?.name ?: variableModel.nameOrId()
                                     false to VariableOperand(

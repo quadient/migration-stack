@@ -71,6 +71,7 @@ import com.quadient.migration.tools.model.aTextDef
 import com.quadient.migration.tools.model.aTextStyle
 import com.quadient.migration.tools.model.aVariableStructure
 import com.quadient.migration.tools.model.anArea
+import com.quadient.migration.tools.shouldBeEmpty
 import com.quadient.migration.tools.shouldBeEqualTo
 import com.quadient.migration.tools.shouldBeOfSize
 import com.quadient.migration.tools.shouldNotBeEmpty
@@ -96,6 +97,7 @@ class DesignerDocumentObjectBuilderTest {
     val config = aProjectConfig(targetDefaultFolder = "defaultFolder", output = InspireOutput.Designer)
     val resourcePathProvider = DesignerResourcePathProvider(config)
     val icmDataCache = DesignerIcmDataCache(ipsService, resourcePathProvider)
+    val displayRuleBuilder = DesignerDisplayRuleBuilder(variableRepository, displayRuleRepository)
 
     private val subject = aSubject(config)
 
@@ -473,6 +475,64 @@ class DesignerDocumentObjectBuilderTest {
         pdfAdvanced.shouldNotBeNull()
         pdfAdvanced["Tagging"]["Rule"].stringValue().shouldBeEqualTo("Table")
         pdfAdvanced["Tagging"]["AlternateText"].stringValue().shouldBeEqualTo("Table alt text")
+    }
+
+    @Test
+    fun `buildDocumentObject does not wrap block in inline condition when its display rule is skipped without placeholder`() {
+        // given
+        val rule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip().build().mock()
+        val block = DocumentObjectBuilder("B_1", Block).string("Hi").build().mock()
+        val template = DocumentObjectBuilder("T_1", Template).documentObjectRef(block, rule).build().mock()
+
+        // when
+        val result =
+            subject.buildDocumentObject(template).let { xmlMapper.readTree(it.trimIndent()) }["Layout"]["Layout"]
+
+        // then
+        val contentFlowId = getFlowAreaContentFlowId(result)
+        result["Flow"].first { it["Id"].stringValue() == contentFlowId }["Name"].stringValue()
+            .shouldBeEqualTo(block.nameOrId())
+        result["Flow"].filter { it["Type"]?.stringValue() == "InlCond" }.shouldBeEmpty()
+    }
+
+    @Test
+    fun `buildDocumentObject uses placeholder script in inline condition when block display rule is skipped with placeholder`() {
+        // given
+        val rule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip("Greeting").build()
+            .mock()
+        val block = DocumentObjectBuilder("B_1", Block).string("Hi").build().mock()
+        val template = DocumentObjectBuilder("T_1", Template).documentObjectRef(block, rule).build().mock()
+
+        // when
+        val result =
+            subject.buildDocumentObject(template).let { xmlMapper.readTree(it.trimIndent()) }["Layout"]["Layout"]
+
+        // then
+        val contentFlow = getFlowAreaContentFlow(result)
+        contentFlow["Type"].stringValue().shouldBeEqualTo("InlCond")
+        contentFlow["Condition"]["Value"].stringValue().shouldBeEqualTo(
+            "return String('originalRule=R_1 placeholder=Greeting')==String('originalRule=R_1 placeholder=Greeting');"
+        )
+    }
+
+    @Test
+    fun `buildDocumentObject does not wrap table row in inline condition row when its display rule is skipped without placeholder`() {
+        // given
+        val rule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip().build().mock()
+        val block = DocumentObjectBuilder("B_1", Block).table {
+            addRow {
+                addCell { string("A") }
+                displayRuleRef(rule)
+            }
+        }.build().mock()
+
+        // when
+        val result = subject.buildDocumentObject(block).let { xmlMapper.readTree(it.trimIndent()) }["Layout"]["Layout"]
+
+        // then
+        result["RowSet"].filter { it["RowSetType"]?.stringValue() == "InlCond" }.shouldBeEmpty()
+        result["Flow"].filter { it["FlowContent"]?.get("P")?.get("T")?.get("")?.stringValue() == "A" }
+            .shouldBeOfSize(1)
     }
 
     @Test
@@ -1392,6 +1452,7 @@ class DesignerDocumentObjectBuilderTest {
         config,
         icmDataCache,
         baseTemplateRepository,
+        displayRuleBuilder,
     )
 
     @Test

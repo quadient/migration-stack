@@ -17,6 +17,7 @@ import com.quadient.migration.api.repository.VariableStructureRepository
 import com.quadient.migration.service.PreviewProvider
 import com.quadient.migration.service.RefCollector
 import com.quadient.migration.service.Storage
+import com.quadient.migration.service.inspirebuilder.InspireDisplayRuleBuilder
 
 import static org.mockito.Mockito.mock
 import static org.mockito.Mockito.when
@@ -59,6 +60,9 @@ static Migration mockMigration(Map<String, Object> context = [:]) {
 
     def referenceCollector = mock(RefCollector.class)
     when(migration.getReferenceCollector()).thenReturn(referenceCollector)
+
+    def displayRuleBuilder = mock(InspireDisplayRuleBuilder.class)
+    when(migration.getDisplayRuleBuilder()).thenReturn(displayRuleBuilder)
 
     def previewProvider = new PreviewProvider(docObjectRepo, imageRepo, attachmentRepo, varRepo)
     when(migration.getPreviewProvider()).thenReturn(previewProvider)

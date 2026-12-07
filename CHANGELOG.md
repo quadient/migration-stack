@@ -8,17 +8,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Added
 
+- Display rule mapping now support skip
+
 ### Changed
 
 - Reworked the layout mapping HTML: base templates, base pages and their areas can now be edited manually, including
   their grouping, positions and other properties
 - Layout mapping HTML respects the existing base templates in the loaded mapping file, so the round trip between the
   HTML and the database (export, edit, import and export again) works in both directions
+- **Breaking** `MappingItem.DisplayRule` has a new last constructor parameter `skip`. Groovy scripts that call the
+  constructor positionally must pass it. `null` means the mapping does not skip the display rule, and applying it
+  resets any skip already set on the display rule
+- **Breaking** `InspireDocumentObjectBuilder.ScriptResult` moved to
+  `com.quadient.migration.service.inspirebuilder.ScriptResult`
+- **Breaking** `DisplayRuleDefinition.toScript(layout, variableStructure, findVar)` returns `RuleScript` instead of
+  `String`. Use its `content` property to get the script text
+- **Breaking** The top-level functions `variableToScript` and `getOrCreateVariable` moved to `InspireBuilderUtils.kt`,
+  and the display rule script functions (`DisplayRuleDefinition.toScript`, `Group.toScript`, `Binary.toScript`,
+  `BinOp.toScript`, `LiteralOrFunctionCall.toScript`, `Function.toScript` and `Literal.toScript`) moved to
+  `InspireDisplayRuleBuilder.kt`. The package is the same, so Kotlin code only needs to be recompiled. Groovy and Java
+  callers that reference the `InspireDocumentObjectBuilderKt` class must use `InspireBuilderUtilsKt` or
+  `InspireDisplayRuleBuilderKt` instead
+- **Breaking** `InspireDocumentObjectBuilder`, `DesignerDocumentObjectBuilder` and `InteractiveDocumentObjectBuilder`
+  have a new last constructor parameter `displayRuleBuilder`. `InteractiveSnippetBuilder` takes `displayRuleBuilder`
+  instead of `interactiveTenant` and `getDisplayRulePath`
 
 ### Fixed
 
 - Layout mapping no longer drops a base template area with an empty height. The height is imported as 0 mm, so the
   area can grow with its content when dynamic height is set
+
+### Removed
+
+- **Breaking** `DisplayRuleDefinition.toCode(variableStructure, findVariable)`. Use
+  `migration.displayRuleBuilder.toCode(displayRule, variableStructure)` instead. It takes the display rule instead of
+  its definition and returns `null` when the display rule has no definition. Scripts that still call the removed
+  method fail at runtime with `MissingMethodException`
+- **Breaking** `DisplayRule.toScript(layout, variableStructure, findVar, findRule, getDisplayRulePath, output,
+  interactiveTenant)`. Use `migration.displayRuleBuilder.toScript(displayRule, layout, variableStructure)` instead. It
+  returns `RuleScript` (script text in `content`), or `null` when the display rule, or the rule it resolves to, is
+  skipped without a placeholder. The output and the Interactive tenant come from the project config
 
 ## [17.0.34] - 2026-11-25
 

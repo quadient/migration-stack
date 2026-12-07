@@ -83,6 +83,7 @@ class InspireDocumentObjectBuilderTest {
     private val ipsService = mockk<IpsService>()
     private val resourcePathProvider = DesignerResourcePathProvider(config)
     private val icmDataCache = DesignerIcmDataCache(ipsService, resourcePathProvider)
+    val displayRuleBuilder = DesignerDisplayRuleBuilder(variableRepository, displayRuleRepository)
 
     private val xmlMapper = XmlMapper.builder().addModule(KotlinModule.Builder().build()).build()
 
@@ -99,6 +100,7 @@ class InspireDocumentObjectBuilderTest {
         config,
         icmDataCache,
         baseTemplateRepository,
+        displayRuleBuilder,
     )
 
     @BeforeEach
@@ -1513,7 +1515,7 @@ class InspireDocumentObjectBuilderTest {
             layout = LayoutImpl(),
             variableStructure = aVariableStructure("some struct"),
             findVar = { aVariable(it) }
-        ) ?: error("No definition")
+        )?.content ?: error("No definition")
     }
 
     private fun mockObj(documentObject: DocumentObject): DocumentObject {
@@ -1578,5 +1580,6 @@ class InspireDocumentObjectBuilderTest {
         config,
         icmDataCache,
         baseTemplateRepository,
+        displayRuleBuilder,
     )
 }

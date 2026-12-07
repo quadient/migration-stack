@@ -295,7 +295,8 @@ class MappingRepository(
             internal = null,
             variableStructureRef = null,
             targetFolder = null,
-            baseTemplate = null
+            baseTemplate = null,
+            skip = null,
         )).toDto() as MappingItem.DisplayRule
     }
 

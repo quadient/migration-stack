@@ -35,6 +35,10 @@ import com.quadient.migration.service.deploy.utility.ProgressReporterImpl
 import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder
 import com.quadient.migration.service.inspirebuilder.InspireBaseTemplateBuilder
 import com.quadient.migration.service.inspirebuilder.InspireVariableStructureBuilder
+import com.quadient.migration.service.inspirebuilder.DesignerDisplayRuleBuilder
+import com.quadient.migration.service.inspirebuilder.EvolveDisplayRuleBuilder
+import com.quadient.migration.service.inspirebuilder.InspireDisplayRuleBuilder
+import com.quadient.migration.service.inspirebuilder.InteractiveDisplayRuleBuilder
 import com.quadient.migration.service.ipsclient.IpsService
 import com.quadient.migration.service.ipsclient.Version
 import com.quadient.migration.service.ipsclient.display
@@ -63,6 +67,7 @@ class Migration(val config: MigConfig, val projectConfig: ProjectConfig) {
         single<DesignerFileNameValidator>() bind FileNameValidator::class
         single<DesignerIcmDataCache>() bind IcmDataCache::class
         single<DesignerDocumentObjectBuilder>() bind InspireDocumentObjectBuilder::class
+        single<DesignerDisplayRuleBuilder>() bind InspireDisplayRuleBuilder::class
     }
 
     private val evolveModule = module {
@@ -71,6 +76,7 @@ class Migration(val config: MigConfig, val projectConfig: ProjectConfig) {
         single<EvolveFileNameValidator>() bind FileNameValidator::class
         single<EvolveIcmDataCache>() bind IcmDataCache::class
         single<InteractiveDocumentObjectBuilder>() bind InspireDocumentObjectBuilder::class
+        single<EvolveDisplayRuleBuilder>() bind InspireDisplayRuleBuilder::class
         single<CaApiClient>()
     }
 
@@ -80,6 +86,7 @@ class Migration(val config: MigConfig, val projectConfig: ProjectConfig) {
         single<InteractiveFileNameValidator>() bind FileNameValidator::class
         single<InteractiveIcmDataCache>() bind IcmDataCache::class
         single<InteractiveDocumentObjectBuilder>() bind InspireDocumentObjectBuilder::class
+        single<InteractiveDisplayRuleBuilder>() bind InspireDisplayRuleBuilder::class
     }
 
     private val migrationModule = module {
@@ -158,6 +165,7 @@ class Migration(val config: MigConfig, val projectConfig: ProjectConfig) {
     val pathProvider: ResourcePathProvider by lazy { koin.get() }
     val previewProvider: PreviewProvider by lazy { koin.get() }
     val storage: Storage by lazy { koin.get() }
+    val displayRuleBuilder: InspireDisplayRuleBuilder by lazy { koin.get() }
 
 
     init {

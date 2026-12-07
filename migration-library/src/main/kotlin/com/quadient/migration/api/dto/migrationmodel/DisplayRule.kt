@@ -2,6 +2,7 @@ package com.quadient.migration.api.dto.migrationmodel
 
 import com.quadient.migration.shared.DisplayRuleDefinition
 import com.quadient.migration.shared.MetadataEntry
+import com.quadient.migration.shared.SkipOptions
 import kotlin.time.Instant
 
 data class DisplayRule @JvmOverloads constructor(
@@ -19,6 +20,7 @@ data class DisplayRule @JvmOverloads constructor(
     val targetFolder: String? = null,
     val baseTemplate: BaseTemplateLocation? = null,
     val variableStructureRef: VariableStructureRef? = null,
+    val skip: SkipOptions = SkipOptions(skipped = false, placeholder = null, reason = null),
 ) : MigrationObject, RefValidatable {
     override fun collectRefs(): Set<Ref> {
         val baseTemplateRef = baseTemplate as? BaseTemplateRef

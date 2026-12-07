@@ -41,6 +41,7 @@ class DisplayRuleRepository(projectName: ProjectName, private val statusTracking
             targetId = row[DisplayRuleTable.targetId]?.let { DisplayRuleRef(it) },
             targetFolder = row[DisplayRuleTable.targetFolder],
             variableStructureRef = row[DisplayRuleTable.variableStructureRef]?.let { VariableStructureRef(it) },
+            skip = row[DisplayRuleTable.skip],
         )
     }
 
@@ -60,7 +61,7 @@ class DisplayRuleRepository(projectName: ProjectName, private val statusTracking
             "id", "project_name", "name", "origin_locations", "custom_fields",
             "created", "last_updated", "definition",
             "target_id", "internal", "subject", "target_folder",
-            "base_template", "variable_structure_ref", "metadata"
+            "base_template", "variable_structure_ref", "metadata", "skip"
         )
         val sql = createSql(columns, dtos.size)
         val now = Clock.System.now()
@@ -88,6 +89,7 @@ class DisplayRuleRepository(projectName: ProjectName, private val statusTracking
                 stmt.setObject(index++, dto.baseTemplate?.let { Json.encodeToString(it.toDb()) }, Types.OTHER)
                 stmt.setString(index++, dto.variableStructureRef?.id)
                 stmt.setObject(index++, Json.encodeToString(dto.metadata), Types.OTHER)
+                stmt.setObject(index++, Json.encodeToString(dto.skip), Types.OTHER)
             }
 
             stmt.executeUpdate()
@@ -118,6 +120,7 @@ class DisplayRuleRepository(projectName: ProjectName, private val statusTracking
                 it[DisplayRuleTable.baseTemplate] = dto.baseTemplate?.toDb()
                 it[DisplayRuleTable.variableStructureRef] = dto.variableStructureRef?.id
                 it[DisplayRuleTable.metadata] = dto.metadata
+                it[DisplayRuleTable.skip] = dto.skip
             }.first()
         }
     }

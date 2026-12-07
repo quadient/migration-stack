@@ -5,7 +5,9 @@ import com.quadient.migration.service.inspirebuilder.extractExtensionFromPath
 import com.quadient.migration.api.dto.migrationmodel.BaseTemplate
 import com.quadient.migration.api.dto.migrationmodel.BaseTemplateRef
 import com.quadient.migration.api.dto.migrationmodel.CustomFieldMap
+import com.quadient.migration.api.dto.migrationmodel.DisplayRule
 import com.quadient.migration.api.dto.migrationmodel.LiteralBaseTemplatePath
+import com.quadient.migration.api.dto.migrationmodel.builder.DisplayRuleBuilder
 import com.quadient.migration.tools.aProjectConfig
 import com.quadient.migration.tools.shouldBeEqualTo
 import org.junit.jupiter.api.Test
@@ -116,4 +118,37 @@ class DeployPhaseUtilsTest {
         appendExtensionIfMissing("file", "noext").shouldBeEqualTo("file")
         appendExtensionIfMissing("file", "folder.ext/noext").shouldBeEqualTo("file")
     }
+
+    @Test
+    fun `resolveTarget follows target ids to the last rule`() {
+        val target = DisplayRuleBuilder("R_3").build()
+        val middle = DisplayRuleBuilder("R_2").targetId(target).build()
+        val rule = DisplayRuleBuilder("R_1").targetId(middle).build()
+
+        val result = rule.resolveTarget(findRuleIn(middle, target))
+
+        result.shouldBeEqualTo(target)
+    }
+
+    @Test
+    fun `resolveTarget returns skipped rule without following its target id`() {
+        val rule = DisplayRuleBuilder("R_1").targetId("R_2").skip().build()
+
+        val result = rule.resolveTarget { error("Unexpected display rule lookup for '$it'") }
+
+        result.shouldBeEqualTo(rule)
+    }
+
+    @Test
+    fun `resolveTarget stops at skipped target rule`() {
+        val skippedTarget = DisplayRuleBuilder("R_2").targetId("R_3").skip().build()
+        val rule = DisplayRuleBuilder("R_1").targetId(skippedTarget).build()
+
+        val result = rule.resolveTarget(findRuleIn(skippedTarget))
+
+        result.shouldBeEqualTo(skippedTarget)
+    }
+
+    private fun findRuleIn(vararg rules: DisplayRule): (String) -> DisplayRule =
+        { id -> rules.firstOrNull { it.id == id } ?: error("Unexpected display rule lookup for '$id'") }
 }

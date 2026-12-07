@@ -67,6 +67,7 @@ import com.quadient.migration.tools.model.aTextDef
 import com.quadient.migration.tools.model.aTextStyle
 import com.quadient.migration.tools.model.aVariable
 import com.quadient.migration.tools.model.aVariableStructure
+import com.quadient.migration.tools.shouldBeEmpty
 import com.quadient.migration.tools.shouldBeEqualTo
 import com.quadient.migration.tools.shouldBeNull
 import com.quadient.migration.tools.shouldBeOfSize
@@ -99,6 +100,8 @@ class InteractiveDocumentObjectBuilderTest {
     val ipsService = mockk<IpsService>()
     val resourcePathProvider = InteractiveResourcePathProvider(config)
     val icmDataCache = InteractiveIcmDataCache(ipsService, resourcePathProvider)
+    val displayRuleBuilder =
+        InteractiveDisplayRuleBuilder(config, variableRepository, displayRuleRepository, resourcePathProvider)
 
     private val subject = aSubject(config)
 
@@ -657,6 +660,224 @@ class InteractiveDocumentObjectBuilderTest {
 
         val subRow = result["RowSet"].last { it["Id"].stringValue() == subRowRef }
         subRow["RowSetType"].stringValue().shouldBeEqualTo("Row")
+    }
+
+    @Test
+    fun `external block under skipped display rule without placeholder is not wrapped in condition flow`() {
+        // given
+        val displayRule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip().build().mock()
+        val block = DocumentObjectBuilder("1", Block).string("Hello").build().mock()
+        val template = DocumentObjectBuilder("2", Template).documentObjectRef(block, displayRule).build()
+
+        // when
+        val result = subject.buildDocumentObject(template).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        val mainFlow = result["Flow"].first { it["Id"].stringValue() == "Def.MainFlow" }
+        val blockFlowRef = mainFlow["FlowContent"]["P"]["T"]["O"]["Id"].stringValue()
+
+        val blockFlow = result["Flow"].last { it["Id"].stringValue() == blockFlowRef }
+        blockFlow["Type"].stringValue().shouldBeEqualTo("DirectExternal")
+        result["Flow"].filter { it["Type"]?.stringValue() == "Condition" }.shouldBeEmpty()
+    }
+
+    @Test
+    fun `external block under skipped display rule with placeholder is wrapped in condition flow with placeholder script`() {
+        // given
+        val displayRule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }
+            .skip("Address block").build().mock()
+        val block = DocumentObjectBuilder("1", Block).string("Hello").build().mock()
+        val template = DocumentObjectBuilder("2", Template).documentObjectRef(block, displayRule).build()
+
+        // when
+        val result = subject.buildDocumentObject(template).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        val mainFlow = result["Flow"].first { it["Id"].stringValue() == "Def.MainFlow" }
+        val conditionFlowRef = mainFlow["FlowContent"]["P"]["T"]["O"]["Id"].stringValue()
+
+        val conditionFlow = result["Flow"].last { it["Id"].stringValue() == conditionFlowRef }
+        conditionFlow["Type"].stringValue().shouldBeEqualTo("Condition")
+        val conditionVarRef = conditionFlow["Condition"]["VarId"].stringValue()
+
+        val conditionVar = result["Variable"].last { it["Id"].stringValue() == conditionVarRef }
+        conditionVar["Script"].stringValue().shouldBeEqualTo(
+            "return String('originalRule=R_1 placeholder=Address block')==String('originalRule=R_1 placeholder=Address block');"
+        )
+    }
+
+    @Test
+    fun `text under skipped display rule without placeholder is not wrapped in inline condition flow`() {
+        // given
+        val displayRule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip().build().mock()
+        val block = DocumentObjectBuilder("1", Block).paragraph {
+            text { string("Hello There").displayRuleRef(displayRule.id) }
+        }.build()
+
+        // when
+        val result = subject.buildDocumentObject(block).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        val mainFlow = result["Flow"].first { it["Id"].stringValue() == "Def.MainFlow" }
+        val contentFlowRef = mainFlow["FlowContent"]["P"]["T"]["O"]["Id"].stringValue()
+
+        val contentFlow = result["Flow"].last { it["Id"].stringValue() == contentFlowRef }
+        contentFlow["FlowContent"]["P"]["T"][""].stringValue().shouldBeEqualTo("Hello There")
+        result["Flow"].filter { it["Type"]?.stringValue() == "InlCond" }.shouldBeEmpty()
+    }
+
+    @Test
+    fun `paragraph under skipped display rule without placeholder is not wrapped in inline condition flow`() {
+        // given
+        val displayRule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip().build().mock()
+        val block = DocumentObjectBuilder("1", Block).paragraph {
+            string("Hello There")
+            displayRuleRef(displayRule.id)
+        }.build()
+
+        // when
+        val result = subject.buildDocumentObject(block).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        val mainFlow = result["Flow"].first { it["Id"].stringValue() == "Def.MainFlow" }
+        val contentFlowRef = mainFlow["FlowContent"]["P"]["T"]["O"]["Id"].stringValue()
+
+        val contentFlow = result["Flow"].last { it["Id"].stringValue() == contentFlowRef }
+        contentFlow["FlowContent"]["P"]["T"][""].stringValue().shouldBeEqualTo("Hello There")
+        result["Flow"].filter { it["Type"]?.stringValue() == "InlCond" }.shouldBeEmpty()
+    }
+
+    @Test
+    fun `table row under skipped display rule without placeholder is not wrapped in condition row`() {
+        // given
+        val displayRule = DisplayRuleBuilder("R_1").comparison { value(true).equals().value(false) }.skip().build()
+            .mock()
+        val block = DocumentObjectBuilder("1", Block).table {
+            addRow {
+                addCell { string("First row") }
+                displayRuleRef(displayRule)
+            }
+        }.build().mock()
+
+        // when
+        val result = subject.buildDocumentObject(block).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        result["RowSet"].filter { it["RowSetType"]?.stringValue() == "Condition" }.shouldBeEmpty()
+        result["Flow"].filter { it["FlowContent"]?.get("P")?.get("T")?.get("")?.stringValue() == "First row" }
+            .shouldBeOfSize(1)
+    }
+
+    @Test
+    fun `first match drops case with skipped display rule without placeholder`() {
+        // given
+        val skippedRule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip().build()
+            .mock()
+        val rule = DisplayRuleBuilder("R_2").comparison { value("C").equals().value("C") }.build().mock()
+
+        val block = DocumentObjectBuilder("B_1", Block).paragraph {
+            text {
+                string("Hello, ").firstMatch {
+                    addCase().displayRuleRef(skippedRule).string("Mike")
+                    addCase().displayRuleRef(rule).string("Jon")
+                }
+            }
+        }.build()
+
+        // when
+        val result = subject.buildDocumentObject(block).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        val firstMatch = result["Flow"].last { it["Type"]?.stringValue() == "InlCond" }
+        val condition = firstMatch["Condition"]
+        condition["Value"].stringValue().shouldBeEqualTo("return (String('C')==String('C'));")
+
+        result["Flow"].last { it["Id"].stringValue() == condition[""].stringValue() }["FlowContent"]["P"]["T"][""]
+            .stringValue().shouldBeEqualTo("Jon")
+        result["Flow"].filter { it["FlowContent"]?.get("P")?.get("T")?.get("")?.stringValue() == "Mike" }
+            .shouldBeEmpty()
+    }
+
+    @Test
+    fun `first match keeps case with skipped display rule with placeholder as placeholder condition`() {
+        // given
+        val skippedRule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }
+            .skip("Name").build().mock()
+        val rule = DisplayRuleBuilder("R_2").comparison { value("C").equals().value("C") }.build().mock()
+
+        val block = DocumentObjectBuilder("B_1", Block).paragraph {
+            text {
+                string("Hello, ").firstMatch {
+                    addCase().displayRuleRef(skippedRule).string("Mike")
+                    addCase().displayRuleRef(rule).string("Jon")
+                }
+            }
+        }.build()
+
+        // when
+        val result = subject.buildDocumentObject(block).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        val conditions = result["Flow"].last { it["Type"]?.stringValue() == "InlCond" }["Condition"]
+        conditions.size().shouldBeEqualTo(2)
+        conditions[0]["Value"].stringValue().shouldBeEqualTo(
+            "return String('originalRule=R_1 placeholder=Name')==String('originalRule=R_1 placeholder=Name');"
+        )
+        conditions[1]["Value"].stringValue().shouldBeEqualTo("return (String('C')==String('C'));")
+    }
+
+    @Test
+    fun `first match with all cases skipped and no default is left out`() {
+        // given
+        val rule1 = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip().build().mock()
+        val rule2 = DisplayRuleBuilder("R_2").comparison { value("C").equals().value("C") }.skip().build().mock()
+
+        val block = DocumentObjectBuilder("B_1", Block).paragraph {
+            text {
+                string("Hello, ").firstMatch {
+                    addCase().displayRuleRef(rule1).string("Mike")
+                    addCase().displayRuleRef(rule2).string("Jon")
+                }.string("how are you?")
+            }
+        }.build()
+
+        // when
+        val result = subject.buildDocumentObject(block).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        val mainFlow = result["Flow"].first { it["Id"].stringValue() == "Def.MainFlow" }
+        val contentFlowRef = mainFlow["FlowContent"]["P"]["T"]["O"]["Id"].stringValue()
+        val contentFlowText = result["Flow"].last { it["Id"].stringValue() == contentFlowRef }["FlowContent"]["P"]["T"]
+
+        contentFlowText[""].stringValue().shouldBeEqualTo("Hello, how are you?")
+        contentFlowText["O"].shouldBeNull()
+        result["Flow"].filter { it["Type"]?.stringValue() == "InlCond" }.shouldBeEmpty()
+    }
+
+    @Test
+    fun `first match with all cases skipped keeps its default`() {
+        // given
+        val rule1 = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip().build().mock()
+        val rule2 = DisplayRuleBuilder("R_2").comparison { value("C").equals().value("C") }.skip().build().mock()
+
+        val block = DocumentObjectBuilder("B_1", Block).paragraph {
+            text {
+                firstMatch {
+                    addCase().displayRuleRef(rule1).string("Mike")
+                    addCase().displayRuleRef(rule2).string("Jon")
+                    defaultString("Nobody")
+                }
+            }
+        }.build()
+
+        // when
+        val result = subject.buildDocumentObject(block).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        val firstMatch = result["Flow"].last { it["Type"]?.stringValue() == "InlCond" }
+        firstMatch["Condition"].shouldBeNull()
+        result["Flow"].last { it["Id"].stringValue() == firstMatch["Default"].stringValue() }["FlowContent"]["P"]["T"][""]
+            .stringValue().shouldBeEqualTo("Nobody")
     }
 
     @Test
@@ -1837,6 +2058,60 @@ class InteractiveDocumentObjectBuilderTest {
     }
 
     @Test
+    fun `first match snippet with all cases skipped and no default builds empty variable flow`() {
+        // given
+        val rule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip().build().mock()
+        val docObj = DocumentObjectBuilder("S_1", Snippet)
+            .firstMatch {
+                case {
+                    displayRuleRef(rule.id)
+                    string("Hello")
+                }
+            }
+            .build()
+            .mock()
+
+        // when
+        val result = subject.buildDocumentObject(docObj).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        val mainFlow = result["Flow"]
+        mainFlow["Id"].stringValue().shouldBeEqualTo("Def.MainFlow")
+        mainFlow["Type"].stringValue().shouldBeEqualTo("OverflowableVariableFormatted")
+        val mainVarId = mainFlow["Variable"].stringValue()
+        val mainVar = result["Variable"].last { it["Id"].stringValue() == mainVarId }
+        mainVar["Script"].stringValue().shouldBeEqualTo("return '';")
+    }
+
+    @Test
+    fun `first match snippet with all cases skipped keeps its default`() {
+        // given
+        val rule = DisplayRuleBuilder("R_1").comparison { value("A").equals().value("B") }.skip().build().mock()
+        val docObj = DocumentObjectBuilder("S_1", Snippet)
+            .firstMatch {
+                case {
+                    displayRuleRef(rule.id)
+                    string("Hello")
+                }
+                defaultString("Default text")
+            }
+            .build()
+            .mock()
+
+        // when
+        val result = subject.buildDocumentObject(docObj).let { xmlMapper.readTree(it.trimIndent()) }
+
+        // then
+        val mainFlow = result["Flow"].first { it["Id"].stringValue() == "Def.MainFlow" }
+        mainFlow["Type"].stringValue().shouldBeEqualTo("InlCond")
+        mainFlow["Condition"].shouldBeNull()
+
+        val defaultFlow = result["Flow"].last { it["Id"].stringValue() == mainFlow["Default"].stringValue() }
+        val defaultVar = result["Variable"].last { it["Id"].stringValue() == defaultFlow["Variable"].stringValue() }
+        defaultVar["Script"].stringValue().shouldBeEqualTo("return 'Default text';")
+    }
+
+    @Test
     fun `buildDocumentObject correctly sets table style name`() {
         val block = DocumentObjectBuilder("T1", Block)
             .table { tableStyleName("testTableStyle1").addRow { addCell { string("table1") } } }
@@ -2299,6 +2574,7 @@ class InteractiveDocumentObjectBuilderTest {
             evolvePathProvider,
             EvolveIcmDataCache(ipsService, evolvePathProvider),
             baseTemplateRepository,
+            displayRuleBuilder,
         )
     }
 
@@ -2315,5 +2591,6 @@ class InteractiveDocumentObjectBuilderTest {
         resourcePathProvider,
         icmDataCache,
         baseTemplateRepository,
+        displayRuleBuilder,
     )
 }

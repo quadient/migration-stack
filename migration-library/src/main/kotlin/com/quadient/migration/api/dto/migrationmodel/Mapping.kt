@@ -104,6 +104,7 @@ sealed class MappingItem {
         var baseTemplate: BaseTemplateLocation?,
         var variableStructureRef: String?,
         var internal: Boolean?,
+        var skip: SkipOptions? = null,
     ) : MappingItem()
 
     data class BaseTemplate(
@@ -244,6 +245,7 @@ sealed class MappingItem {
                 variableStructureRef = this.variableStructureRef,
                 targetFolder = this.targetFolder,
                 baseTemplate = this.baseTemplate?.toDb(),
+                skip = this.skip,
             )
 
             is MappingItem.Table -> MappingItemEntity.Table(

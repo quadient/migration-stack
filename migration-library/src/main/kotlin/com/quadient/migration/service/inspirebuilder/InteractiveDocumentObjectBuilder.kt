@@ -40,6 +40,7 @@ class InteractiveDocumentObjectBuilder(
     resourcePathProvider: ResourcePathProvider,
     icmDataCache: IcmDataCache,
     baseTemplateRepository: BaseTemplateRepository,
+    displayRuleBuilder: InspireDisplayRuleBuilder,
 ) : InspireDocumentObjectBuilder(
     documentObjectRepository,
     textStyleRepository,
@@ -54,14 +55,14 @@ class InteractiveDocumentObjectBuilder(
     projectConfig.inspireOutput,
     icmDataCache,
     baseTemplateRepository,
+    displayRuleBuilder,
 ) {
     private val mainFlowId = "Def.MainFlow"
     private val snippetBuilder = InteractiveSnippetBuilder(
         mainFlowId,
         variableRepository,
         displayRuleRepository,
-        projectConfig.interactiveTenant,
-        resourcePathProvider::getDisplayRulePath
+        displayRuleBuilder,
     )
 
 
