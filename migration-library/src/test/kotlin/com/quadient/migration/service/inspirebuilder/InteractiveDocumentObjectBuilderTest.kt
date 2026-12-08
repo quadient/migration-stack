@@ -1985,6 +1985,26 @@ class InteractiveDocumentObjectBuilderTest {
     }
 
     @Test
+    fun `snippet text escapes markup characters of variable formatted flow`() {
+        val subject = aSubject(aProjectConfig(defaultVariableStructure = "VS_1"))
+        val mapped = VariableBuilder("V_1").dataType(DataType.String).build().mock()
+        val unmapped = VariableBuilder("V_2").name("A<B").dataType(DataType.String).build().mock()
+        VariableStructureBuilder("VS_1").addVariable(mapped.id, "Data", "V_1").build().mock()
+        val docObj = DocumentObjectBuilder("S_1", Snippet)
+            .string("""a < b > c & <b>d</b> 'e' "f"""")
+            .variableRef(mapped)
+            .variableRef(unmapped)
+            .build()
+            .mock()
+
+        val result = subject.buildDocumentObject(docObj).let { xmlMapper.readTree(it.trimIndent()) }
+
+        val varId = result["Flow"]["Variable"].stringValue()
+        val varObj = result["Variable"].last { it["Id"].stringValue() == varId }
+        varObj["Script"].stringValue().shouldBeEqualTo($$"""return 'a &lt; b &gt; c &amp; &lt;b&gt;d&lt;/b&gt; &apos;e&apos; &quot;f&quot;' + '<var name="V_1">' + '$A&lt;B$';""")
+    }
+
+    @Test
     fun `builds a first match snippet`() {
         val subject = aSubject(aProjectConfig(defaultVariableStructure = "VS_1"))
         val variable1 = VariableBuilder("V_1").dataType(DataType.String).build().mock()

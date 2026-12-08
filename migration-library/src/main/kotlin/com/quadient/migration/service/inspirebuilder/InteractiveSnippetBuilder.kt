@@ -48,7 +48,7 @@ class InteractiveSnippetBuilder(
             when (it) {
                 is StringValue -> {
                     wasLastItemVariable = false
-                    toScriptStringLiteral(it.value)
+                    toScriptStringLiteral(escapeVffText(it.value))
                 }
 
                 is VariableRef -> {
@@ -63,7 +63,7 @@ class InteractiveSnippetBuilder(
                             }
                         }
 
-                        is ScriptResult.Failure -> toScriptStringLiteral("$${variableScript.variableName}$")
+                        is ScriptResult.Failure -> toScriptStringLiteral(escapeVffText("$${variableScript.variableName}$"))
                     }
                 }
             }
@@ -71,6 +71,14 @@ class InteractiveSnippetBuilder(
 
         return "return ${scriptParts.joinToString(" + ")};"
     }
+
+    // Snippet flows are variable formatted, so their text is parsed as markup
+    private fun escapeVffText(text: String) = text
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("'", "&apos;")
+        .replace("\"", "&quot;")
 
     private fun variableToScript(id: String, layout: Layout?, variableStructure: VariableStructure): ScriptResult {
         val variableModel = variableRepository.findOrFail(id)
