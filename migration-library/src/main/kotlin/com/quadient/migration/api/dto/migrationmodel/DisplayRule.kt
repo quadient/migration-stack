@@ -20,7 +20,7 @@ data class DisplayRule @JvmOverloads constructor(
     val targetFolder: String? = null,
     val baseTemplate: BaseTemplateLocation? = null,
     val variableStructureRef: VariableStructureRef? = null,
-    val skip: SkipOptions = SkipOptions(skipped = false, placeholder = null, reason = null),
+    var skip: SkipOptions = SkipOptions(skipped = false, placeholder = null, reason = null),
 ) : MigrationObject, RefValidatable {
     override fun collectRefs(): Set<Ref> {
         val baseTemplateRef = baseTemplate as? BaseTemplateRef
