@@ -75,6 +75,15 @@ class InspireBaseTemplateBuilder(
             page.pageHeight?.let { wfdPage.setHeight(it.toMeters()) }
 
             page.areas.forEach { area ->
+                val areaContent = contentByFlowName[area.interactiveFlowName]
+                val areaName = area.name?.takeIf { it.isNotBlank() } ?: "${area.interactiveFlowName}Area"
+                val singleImage = areaContent?.takeIf { area.contentPlacement == ContentPlacement.BaseTemplateLocked }
+                    ?.let { documentObjectBuilder.findSingleImage(it.content) }
+                if (singleImage != null) {
+                    documentObjectBuilder.buildImageArea(layout, wfdPage, singleImage, area.position, areaName)
+                    return@forEach
+                }
+
                 val flow = layout.addFlow()
                     .setName(area.interactiveFlowName)
                     .setType(Flow.Type.SIMPLE)
@@ -84,7 +93,6 @@ class InspireBaseTemplateBuilder(
                     layout.pages.addInteractiveFlow(flow, Pages.InteractiveFlowType.NORMAL)
                 }
 
-                val areaContent = contentByFlowName[area.interactiveFlowName]
                 if (area.contentPlacement.isBaseTemplate && areaContent != null) {
                     val contentFlows = documentObjectBuilder.buildDocumentContentAsFlows(
                         layout, variableStructure.value, areaContent.content,
@@ -94,7 +102,6 @@ class InspireBaseTemplateBuilder(
                     contentFlows.forEach { text.appendFlow(it) }
                 }
 
-                val areaName = area.name?.takeIf { it.isNotBlank() } ?: "${area.interactiveFlowName}Area"
                 val flowArea = wfdPage.addFlowArea().setName(areaName).setFlow(flow)
                     .setFlowToNextPage(area.flowToNextPage)
                     .setDynamicHeight(area.dynamicHeight)

@@ -2,6 +2,7 @@ package com.quadient.migration.service.inspirebuilder
 
 import com.quadient.migration.api.dto.migrationmodel.DocumentContent
 import com.quadient.migration.api.dto.migrationmodel.EmailOptions
+import com.quadient.migration.api.dto.migrationmodel.ImageRef
 import com.quadient.migration.api.dto.migrationmodel.SmsOptions
 import com.quadient.migration.api.dto.migrationmodel.StringValue
 import com.quadient.migration.api.dto.migrationmodel.VariableStructure
@@ -23,6 +24,7 @@ import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.Color
 import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.IcmPath
+import com.quadient.migration.shared.Position
 import com.quadient.migration.shared.millimeters
 import com.quadient.migration.tools.aProjectConfig
 import com.quadient.migration.tools.model.aDocObj
@@ -83,6 +85,7 @@ class InspireBaseTemplateBuilderTest {
         every { documentObjectRepository.find(any()) } returns null
         every { variableStructureRepository.find(any()) } returns null
         every { documentObjectBuilder.collectLanguages(any<List<DocumentContent>>(), any()) } returns emptyList()
+        every { documentObjectBuilder.findSingleImage(any()) } returns null
     }
 
     @Test
@@ -426,6 +429,42 @@ class InspireBaseTemplateBuilderTest {
         verify(exactly = 1) {
             documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), footerContent, "BT_1_Footer", any(), any())
         }
+    }
+
+    @Test
+    fun `buildBaseTemplate builds a locked area with a single image as an image area instead of a flow`() {
+        // given
+        val position = Position(10.millimeters(), 20.millimeters(), 30.millimeters(), 40.millimeters())
+        val baseTemplate = BaseTemplateBuilder("BT_1").addPage {
+            addArea("Body")
+            addArea("Logo") { contentPlacement(ContentPlacement.BaseTemplateLocked).position(position) }
+            addArea("Signature") { contentPlacement(ContentPlacement.BaseTemplateEditable) }
+        }.build()
+        val logo = ImageRef("I_1")
+        val logoContent = listOf(logo)
+        val signatureContent = listOf(ImageRef("I_2"))
+        every { documentObjectBuilder.findSingleImage(logoContent) } returns logo
+        every { documentObjectBuilder.buildImageArea(any(), any(), logo, position, "LogoArea") } returns Unit
+        every { documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), any(), any(), any(), any()) } answers {
+            listOf(firstArg<Layout>().addFlow().setName(arg<String>(3)))
+        }
+
+        // when
+        val result = subject.buildBaseTemplate(
+            baseTemplate,
+            listOf(
+                BaseAreaContent("Logo", logoContent, listOf("T_1"), emptyList()),
+                BaseAreaContent("Signature", signatureContent, listOf("T_1"), emptyList()),
+            ),
+        ).let { xmlMapper.readTree(it.trimIndent()) }["Layout"]["Layout"]
+
+        // then
+        val flowNames = result["Flow"].toList().mapNotNull { it["Name"]?.stringValue() }
+        flowNames.contains("Logo").shouldBeEqualTo(false)
+        flowNames.contains("Signature").shouldBeEqualTo(true)
+        verify(exactly = 0) { documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), logoContent, any(), any(), any()) }
+        verify(exactly = 1) { documentObjectBuilder.buildImageArea(any(), any(), logo, position, "LogoArea") }
+        verify(exactly = 0) { documentObjectBuilder.findSingleImage(signatureContent) }
     }
 
     @Test
