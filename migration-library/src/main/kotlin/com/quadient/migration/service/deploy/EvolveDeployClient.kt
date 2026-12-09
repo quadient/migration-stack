@@ -425,7 +425,7 @@ class EvolveDeployClient(
         val styleDefinitionPath = findDeployedStyleDefinition()
         val tracker = ResultTrackerImpl(statusTrackingRepository, projectConfig.inspireOutput)
 
-        val baseTemplates = baseTemplateRepository.listAll()
+        val baseTemplates = getAllBaseTemplatesToDeploy()
         logger.info("Found ${baseTemplates.size} base template(s) in the repository.")
 
         for (baseTemplate in baseTemplates) {

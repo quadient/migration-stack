@@ -3,6 +3,7 @@ package com.quadient.migration.service.deploy
 import com.quadient.migration.api.ProjectConfig
 import com.quadient.migration.api.InspireOutput
 import com.quadient.migration.api.repository.StatusTrackingRepository
+import com.quadient.migration.api.dto.migrationmodel.BaseTemplate
 import com.quadient.migration.api.dto.migrationmodel.DocumentObject
 import com.quadient.migration.api.dto.migrationmodel.Attachment
 import com.quadient.migration.api.dto.migrationmodel.AttachmentRef
@@ -293,7 +294,7 @@ open class InteractiveDeployClient(
     override fun deployBaseTemplates(): DeploymentResult {
         val tracker = ResultTrackerImpl(statusTrackingRepository, projectConfig.inspireOutput)
 
-        val baseTemplates = baseTemplateRepository.listAll()
+        val baseTemplates = getAllBaseTemplatesToDeploy()
         logger.info("Found ${baseTemplates.size} base template(s) in the repository.")
 
         for (baseTemplate in baseTemplates) {
@@ -347,7 +348,7 @@ open class InteractiveDeployClient(
                 }
 
                 is OperationResult.Failure -> {
-                    val message = "Failed to deploy base template '${baseTemplate.nameOrId()}' to $targetPath."
+                    val message = "Failed to deploy base template '${baseTemplate.nameOrId()}' to $targetPath: ${result.message}"
                     logger.error(message)
                     tracker.errorBaseTemplate(baseTemplate.id, targetPath, message)
                 }
@@ -358,6 +359,8 @@ open class InteractiveDeployClient(
 
         return tracker.deploymentResult
     }
+
+    override fun getAllBaseTemplatesToDeploy(): List<BaseTemplate> = baseTemplateRepository.listAll()
 
     override fun getAllDocumentObjectsToDeploy(): List<DocumentObject> {
         return documentObjectRepository.list(

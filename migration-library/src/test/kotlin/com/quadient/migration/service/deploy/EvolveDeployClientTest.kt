@@ -124,7 +124,7 @@ class EvolveDeployClientTest {
     val refInheritanceService = RefInheritanceServiceImpl(documentObjectRepository)
 
     val conflictDetector = ConflictDetectorImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, variableStructureRepository, statusTrackingRepository, resourcePathProvider, projectConfig.inspireOutput)
-    val progressReporter = ProgressReporterImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, documentObjectBuilder, statusTrackingRepository, resourcePathProvider, projectConfig.inspireOutput)
+    val progressReporter = ProgressReporterImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, documentObjectBuilder, statusTrackingRepository, resourcePathProvider, projectConfig.inspireOutput, BaseTemplateContentResolver(documentObjectRepository, baseTemplateRepository))
 
     private fun createSubject(
         projectConfig: ProjectConfig = this.projectConfig,

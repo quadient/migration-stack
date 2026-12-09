@@ -8,6 +8,8 @@ import com.quadient.migration.api.dto.migrationmodel.SmsOptions
 import com.quadient.migration.api.dto.migrationmodel.VariableStructure
 import com.quadient.migration.api.repository.BaseTemplateRepository
 import com.quadient.migration.api.repository.DocumentObjectRepository
+import com.quadient.migration.api.repository.ParagraphStyleRepository
+import com.quadient.migration.api.repository.TextStyleRepository
 import com.quadient.migration.service.IcmDataCache
 import com.quadient.migration.service.ResourcePathProvider
 import com.quadient.migration.service.deploy.utility.RefInheritanceServiceImpl
@@ -31,6 +33,8 @@ class InspireBaseTemplateBuilder(
     private val variableStructureBuilder: InspireVariableStructureBuilder,
     private val refInheritanceService: RefInheritanceServiceImpl,
     private val documentObjectBuilder: InspireDocumentObjectBuilder,
+    private val textStyleRepository: TextStyleRepository,
+    private val paragraphStyleRepository: ParagraphStyleRepository,
 ) {
     private val logger by logger()
 
@@ -118,6 +122,11 @@ class InspireBaseTemplateBuilder(
                     mainFlowSize = areaSize
                 }
             }
+        }
+
+        if (contents.isNotEmpty()) {
+            documentObjectBuilder.buildTextStyles(layout, textStyleRepository.listAll().filter { it.targetId == null })
+            documentObjectBuilder.buildParagraphStyles(layout, paragraphStyleRepository.listAll().filter { it.targetId == null })
         }
 
         mainFlow?.let { layout.pages.setMainFlow(it) }

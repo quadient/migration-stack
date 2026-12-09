@@ -46,6 +46,9 @@ import com.quadient.migration.service.deploy.utility.PostProcessImpl
 import com.quadient.migration.service.deploy.utility.ConflictDetectorImpl
 import com.quadient.migration.service.deploy.utility.ProgressReporterImpl
 import com.quadient.migration.service.deploy.utility.PostProcessor
+import com.quadient.migration.service.deploy.utility.DeployKind
+import com.quadient.migration.service.deploy.utility.DeployTask
+import com.quadient.migration.service.deploy.utility.ReportedBaseTemplate
 import com.quadient.migration.service.deploy.utility.ResourceType
 import com.quadient.migration.service.deploy.utility.ResultTrackerImpl
 import com.quadient.migration.service.deploy.utility.ResultTracker
@@ -135,7 +138,7 @@ class InteractiveDeployClientTest {
     val postProcess = PostProcessImpl(ipsService, documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, textStyleRepository, paragraphStyleRepository)
     val resourcePathProvider = mockk<InteractiveResourcePathProvider>()
     val conflictDetector = ConflictDetectorImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, variableStructureRepository, statusTrackingRepository, resourcePathProvider, config.inspireOutput)
-    val progressReporter = ProgressReporterImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, documentObjectBuilder, statusTrackingRepository, resourcePathProvider, config.inspireOutput)
+    val progressReporter = ProgressReporterImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, documentObjectBuilder, statusTrackingRepository, resourcePathProvider, config.inspireOutput, baseTemplateContentResolver)
     val deployOrder = DeployOrderImpl(documentObjectRepository)
     val refInheritanceService = RefInheritanceServiceImpl(documentObjectRepository)
 
@@ -722,6 +725,42 @@ class InteractiveDeployClientTest {
             ipsService.xml2wfd("<xml />", targetPath)
             spy.deployDocumentObjectsInternal(listOf(block), any(), any(), any(), any(), any())
         }
+    }
+
+    @Test
+    fun `progress report includes base templates and the deploy tasks handling each item`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1").build()
+        val template = aTemplate("T_1", listOf(ImageRef("I_1")))
+        val contents = listOf(BaseAreaContent("Footer", listOf(ImageRef("I_1"), ImageRef("I_2")), listOf("T_1"), emptyList()))
+        every { baseTemplateContentResolver.resolve(baseTemplate) } returns contents
+        every { imageRepository.find("I_1") } returns aImage("I_1")
+        every { imageRepository.find("I_2") } returns aImage("I_2")
+        every { resourcePathProvider.getDocumentObjectPath(any<DocumentObject>()) } returns "icm://T_1.jld".toIcmPath()
+        every { resourcePathProvider.getImagePath(any()) } returns "icm://image.jpg".toIcmPath()
+        every { resourcePathProvider.getBaseTemplatePath(baseTemplate) } returns "icm://BT_1.wfd".toIcmPath()
+        every { statusTrackingRepository.findEventsRelevantToOutput(any(), any(), any()) } returns listOf(Active())
+        every {
+            statusTrackingRepository.findEventsRelevantToOutput("BT_1", ResourceType.BaseTemplate, any())
+        } returns listOf(
+            Deployed(Uuid.random(), Clock.System.now(), config.inspireOutput, "icm://BT_1.wfd".toIcmPath(), warnings = listOf("ignored rule"))
+        )
+
+        // when
+        val report = progressReporter.createProgressReport(listOf(template), listOf(baseTemplate))
+
+        // then
+        val baseTemplateItem = report.items[Pair("BT_1", ResourceType.BaseTemplate)] as ReportedBaseTemplate
+        baseTemplateItem.contents.shouldBeEqualTo(contents)
+        baseTemplateItem.deployKind.shouldBeEqualTo(DeployKind.Keep)
+        baseTemplateItem.lastStatus.warnings.shouldBeEqualTo(listOf("ignored rule"))
+        baseTemplateItem.deployTasks.toList().shouldBeEqualTo(listOf(DeployTask.DeployBaseTemplates))
+        report.items[Pair("T_1", ResourceType.DocumentObject)]!!.deployTasks.toList()
+            .shouldBeEqualTo(listOf(DeployTask.DeployDocumentObjects))
+        report.items[Pair("I_1", ResourceType.Image)]!!.deployTasks.toList()
+            .shouldBeEqualTo(listOf(DeployTask.DeployBaseTemplates, DeployTask.DeployDocumentObjects))
+        report.items[Pair("I_2", ResourceType.Image)]!!.deployTasks.toList()
+            .shouldBeEqualTo(listOf(DeployTask.DeployBaseTemplates))
     }
 
     @Test

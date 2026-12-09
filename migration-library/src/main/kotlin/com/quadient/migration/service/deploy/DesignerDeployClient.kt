@@ -1,6 +1,7 @@
 package com.quadient.migration.service.deploy
 
 import com.quadient.migration.api.ProjectConfig
+import com.quadient.migration.api.dto.migrationmodel.BaseTemplate
 import com.quadient.migration.api.dto.migrationmodel.Attachment
 import com.quadient.migration.api.dto.migrationmodel.DisplayRule
 import com.quadient.migration.api.repository.StatusTrackingRepository
@@ -241,6 +242,8 @@ class DesignerDeployClient(
         )
         return documentObjects.filter { it.type !in filteredTypes }
     }
+
+    override fun getAllBaseTemplatesToDeploy(): List<BaseTemplate> = emptyList()
 
     override fun getAllDocumentObjectsToDeploy(): List<DocumentObject> {
         return documentObjectRepository.list(

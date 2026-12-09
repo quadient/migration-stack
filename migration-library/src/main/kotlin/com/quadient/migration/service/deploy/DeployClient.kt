@@ -4,6 +4,7 @@ import com.quadient.migration.api.ProjectConfig
 import com.quadient.migration.api.repository.StatusTrackingRepository
 import com.quadient.migration.data.Active
 import com.quadient.migration.data.Deployed
+import com.quadient.migration.api.dto.migrationmodel.BaseTemplate
 import com.quadient.migration.api.dto.migrationmodel.DisplayRuleRef
 import com.quadient.migration.api.dto.migrationmodel.DocumentObject
 import com.quadient.migration.api.dto.migrationmodel.DocumentObjectRef
@@ -102,6 +103,7 @@ sealed class DeployClient(
 
     abstract fun getAllDocumentObjectsToDeploy(): List<DocumentObject>
     abstract fun getDocumentObjectsToDeploy(documentObjectIds: List<String>): List<DocumentObject>
+    abstract fun getAllBaseTemplatesToDeploy(): List<BaseTemplate>
     abstract fun deployDocumentObjectsInternal(
         documentObjects: List<DocumentObject>,
         tracker: ResultTracker,
@@ -365,7 +367,7 @@ sealed class DeployClient(
         } else {
             getAllDocumentObjectsToDeploy()
         }
-        return createProgressReport(documentObjects, deployId)
+        return createProgressReport(documentObjects, getAllBaseTemplatesToDeploy(), deployId)
     }
 
     fun validateConflicts(): ValidationResult {

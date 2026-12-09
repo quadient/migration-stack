@@ -5,6 +5,7 @@ import com.quadient.migration.api.dto.migrationmodel.DocumentObject
 import com.quadient.migration.api.dto.migrationmodel.Image
 import com.quadient.migration.api.dto.migrationmodel.Attachment
 import com.quadient.migration.api.dto.migrationmodel.AttachmentRef
+import com.quadient.migration.api.dto.migrationmodel.BaseTemplate
 import com.quadient.migration.api.dto.migrationmodel.BaseTemplateRef
 import com.quadient.migration.api.dto.migrationmodel.DisplayRule
 import com.quadient.migration.api.dto.migrationmodel.DisplayRuleRef
@@ -12,6 +13,7 @@ import com.quadient.migration.api.dto.migrationmodel.DocumentObjectRef
 import com.quadient.migration.api.dto.migrationmodel.ImageRef
 import com.quadient.migration.api.dto.migrationmodel.ParagraphStyleRef
 import com.quadient.migration.api.dto.migrationmodel.Ref
+import com.quadient.migration.api.dto.migrationmodel.RefValidatable
 import com.quadient.migration.api.dto.migrationmodel.TextStyleRef
 import com.quadient.migration.api.dto.migrationmodel.VariableRef
 import com.quadient.migration.api.dto.migrationmodel.VariableStructureRef
@@ -22,6 +24,8 @@ import com.quadient.migration.api.repository.ImageRepository
 import com.quadient.migration.api.repository.StatusTrackingRepository
 import com.quadient.migration.data.Active
 import com.quadient.migration.data.Deployed
+import com.quadient.migration.service.inspirebuilder.BaseAreaContent
+import com.quadient.migration.service.inspirebuilder.BaseTemplateContentResolver
 import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder
 import com.quadient.migration.service.ResourcePathProvider
 import com.quadient.migration.shared.IcmPath
@@ -34,7 +38,9 @@ import com.quadient.migration.data.Error as StatusError
 data class LastDeployment(val id: Uuid, val timestamp: Instant)
 
 interface ProgressReporter {
-    fun createProgressReport(objects: List<DocumentObject>, deployId: Uuid? = null): ProgressReport
+    fun createProgressReport(
+        objects: List<DocumentObject>, baseTemplates: List<BaseTemplate> = emptyList(), deployId: Uuid? = null,
+    ): ProgressReport
 }
 
 class ProgressReporterImpl(
@@ -46,14 +52,14 @@ class ProgressReporterImpl(
     private val statusTrackingRepository: StatusTrackingRepository,
     private val resourcePathProvider: ResourcePathProvider,
     private val output: InspireOutput,
+    private val baseTemplateContentResolver: BaseTemplateContentResolver,
 ) : ProgressReporter {
-    override fun createProgressReport(objects: List<DocumentObject>, deployId: Uuid?): ProgressReport {
+    override fun createProgressReport(
+        objects: List<DocumentObject>, baseTemplates: List<BaseTemplate>, deployId: Uuid?,
+    ): ProgressReport {
         val lastDeployment = deployId?.let { LastDeployment(it, Clock.System.now()) } ?: getLastDeployEvent()
 
         val report = ProgressReport(deployId ?: Uuid.random(), mutableMapOf())
-
-        val queue: MutableList<Ref> = mutableListOf()
-        val alreadyVisitedRefs = mutableSetOf<Pair<String, KClass<*>>>()
 
         for (obj in objects) {
             val nextIcmPath = resourcePathProvider.getDocumentObjectPath(obj)
@@ -70,11 +76,49 @@ class ProgressReporterImpl(
                 lastStatus = lastStatus,
                 deployKind = deployKind,
                 errorMessage = lastStatus.errorMessage,
-            )
-            alreadyVisitedRefs.add(Pair(obj.id, DocumentObjectRef::class))
-            val refs = obj.collectRefs()
-            queue.addAll(refs)
+            ).deployTasks.add(DeployTask.DeployDocumentObjects)
         }
+        reportDependencies(
+            report,
+            objects.flatMap { it.collectRefs() },
+            objects.map { Pair(it.id, DocumentObjectRef::class) },
+            lastDeployment,
+            DeployTask.DeployDocumentObjects,
+        )
+
+        val baseContentRefs = baseTemplates.flatMap { baseTemplate ->
+            val contents = baseTemplateContentResolver.resolve(baseTemplate)
+            val nextIcmPath = resourcePathProvider.getBaseTemplatePath(baseTemplate)
+            val lastStatus = baseTemplate.getLastStatus(lastDeployment)
+
+            report.addBaseTemplate(
+                id = baseTemplate.id,
+                baseTemplate = baseTemplate,
+                contents = contents,
+                deploymentId = lastStatus.deployId,
+                deployTimestamp = lastStatus.deployTimestamp,
+                previousIcmPath = lastStatus.icmPath,
+                nextIcmPath = nextIcmPath,
+                lastStatus = lastStatus,
+                deployKind = baseTemplate.getDeployKind(nextIcmPath),
+                errorMessage = lastStatus.errorMessage,
+            ).deployTasks.add(DeployTask.DeployBaseTemplates)
+            contents.flatMap { it.content }.flatMap { (it as? RefValidatable)?.collectRefs().orEmpty() }
+        }
+        reportDependencies(report, baseContentRefs, emptyList(), lastDeployment, DeployTask.DeployBaseTemplates)
+
+        return report
+    }
+
+    private fun reportDependencies(
+        report: ProgressReport,
+        refs: List<Ref>,
+        roots: List<Pair<String, KClass<*>>>,
+        lastDeployment: LastDeployment?,
+        task: DeployTask,
+    ) {
+        val queue = refs.toMutableList()
+        val alreadyVisitedRefs = roots.toMutableSet()
 
         while (!queue.isEmpty()) {
             val ref = queue.removeFirst()
@@ -251,13 +295,33 @@ class ProgressReporterImpl(
                 is BaseTemplateRef -> null
             }
 
+            ref.reportKey()?.let { report.items[it] }?.deployTasks?.add(task)
             if (resource != null) {
-                val refs = resource.collectRefs()
-                queue.addAll(refs)
+                queue.addAll(resource.collectRefs())
             }
         }
+    }
 
-        return report
+    private fun Ref.reportKey(): Pair<String, ResourceType>? = when (this) {
+        is DocumentObjectRef -> Pair(id, ResourceType.DocumentObject)
+        is ImageRef -> Pair(id, ResourceType.Image)
+        is AttachmentRef -> Pair(id, ResourceType.Attachment)
+        is DisplayRuleRef -> Pair(id, ResourceType.DisplayRule)
+        else -> null
+    }
+
+    private fun BaseTemplate.getLastStatus(lastDeployment: LastDeployment?): LastStatus {
+        return getLastStatus(
+            id = this.id,
+            lastDeployment = lastDeployment,
+            resourceType = ResourceType.BaseTemplate,
+            output = output,
+            internal = false,
+        )
+    }
+
+    private fun BaseTemplate.getDeployKind(nextIcmPath: IcmPath?): DeployKind {
+        return getDeployKind(this.id, ResourceType.BaseTemplate, output, false, nextIcmPath)
     }
 
     private fun getLastStatus(
@@ -286,14 +350,14 @@ class ProgressReporterImpl(
             else -> {
                 val deployEvent = lastDeployEvent as Deployed
                 if (deployEvent.deploymentId != lastDeployment?.id) {
-                    LastStatus.Unchanged(deployEvent.icmPath, deployEvent.deploymentId, deployEvent.timestamp)
+                    LastStatus.Unchanged(deployEvent.icmPath, deployEvent.deploymentId, deployEvent.timestamp, deployEvent.warnings)
                 } else {
                     val hasPreviousSuccessfulDeploy =
                         objectEvents.any { it.timestamp < deployEvent.timestamp && it is Deployed }
                     if (hasPreviousSuccessfulDeploy) {
-                        LastStatus.Overwritten(deployEvent.icmPath, deployEvent.deploymentId, deployEvent.timestamp)
+                        LastStatus.Overwritten(deployEvent.icmPath, deployEvent.deploymentId, deployEvent.timestamp, deployEvent.warnings)
                     } else {
-                        LastStatus.Created(deployEvent.icmPath, deployEvent.deploymentId, deployEvent.timestamp)
+                        LastStatus.Created(deployEvent.icmPath, deployEvent.deploymentId, deployEvent.timestamp, deployEvent.warnings)
                     }
                 }
             }
@@ -408,23 +472,30 @@ enum class DeployKind {
     Create, Overwrite, Inline, Keep, NotFound
 }
 
+enum class DeployTask {
+    DeployBaseTemplates, DeployDocumentObjects
+}
+
 sealed class LastStatus {
     data class Created(
         override val icmPath: IcmPath?,
         override val deployId: Uuid?,
-        override val deployTimestamp: Instant?
+        override val deployTimestamp: Instant?,
+        override val warnings: List<String> = emptyList(),
     ) : LastStatus()
 
     data class Overwritten(
         override val icmPath: IcmPath?,
         override val deployId: Uuid?,
-        override val deployTimestamp: Instant?
+        override val deployTimestamp: Instant?,
+        override val warnings: List<String> = emptyList(),
     ) : LastStatus()
 
     data class Unchanged(
         override val icmPath: IcmPath?,
         override val deployId: Uuid?,
-        override val deployTimestamp: Instant?
+        override val deployTimestamp: Instant?,
+        override val warnings: List<String> = emptyList(),
     ) : LastStatus()
 
     object Inlined : LastStatus()
@@ -472,6 +543,9 @@ sealed class LastStatus {
             is Error -> errorMessage
             else -> null
         }
+
+    open val warnings: List<String>
+        get() = emptyList()
 }
 
 sealed class ProgressReportItem(
@@ -483,7 +557,9 @@ sealed class ProgressReportItem(
     open val deploymentId: Uuid?,
     open val deployTimestamp: Instant?,
     open val errorMessage: String?,
-)
+) {
+    val deployTasks: MutableSet<DeployTask> = sortedSetOf()
+}
 
 data class ReportedDocObject(
     override val id: String,
@@ -569,7 +645,57 @@ data class ReportedDisplayRule(
     errorMessage
 )
 
+data class ReportedBaseTemplate(
+    override val id: String,
+    override val previousIcmPath: IcmPath? = null,
+    override val nextIcmPath: IcmPath? = null,
+    override val deployKind: DeployKind,
+    override val lastStatus: LastStatus,
+    override val deploymentId: Uuid?,
+    override val deployTimestamp: Instant?,
+    override val errorMessage: String?,
+    val baseTemplate: BaseTemplate,
+    val contents: List<BaseAreaContent>,
+) : ProgressReportItem(
+    id,
+    previousIcmPath,
+    nextIcmPath,
+    deployKind,
+    lastStatus,
+    deploymentId,
+    deployTimestamp,
+    errorMessage
+)
+
 data class ProgressReport(val id: Uuid?, val items: MutableMap<Pair<String, ResourceType>, ProgressReportItem>) {
+    fun addBaseTemplate(
+        id: String,
+        baseTemplate: BaseTemplate,
+        contents: List<BaseAreaContent>,
+        previousIcmPath: IcmPath? = null,
+        nextIcmPath: IcmPath? = null,
+        deployKind: DeployKind,
+        lastStatus: LastStatus,
+        deploymentId: Uuid?,
+        deployTimestamp: Instant?,
+        errorMessage: String?,
+    ): ProgressReportItem {
+        return items.getOrPut(Pair(id, ResourceType.BaseTemplate)) {
+            ReportedBaseTemplate(
+                id = id,
+                previousIcmPath = previousIcmPath,
+                nextIcmPath = nextIcmPath,
+                deployKind = deployKind,
+                lastStatus = lastStatus,
+                deploymentId = deploymentId,
+                deployTimestamp = deployTimestamp,
+                errorMessage = errorMessage,
+                baseTemplate = baseTemplate,
+                contents = contents,
+            )
+        }
+    }
+
     fun addDocumentObject(
         id: String,
         documentObject: DocumentObject?,

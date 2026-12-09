@@ -11,9 +11,13 @@ import com.quadient.migration.api.dto.migrationmodel.builder.BaseTemplateBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.DocumentObjectBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.EmailObjectBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.ParagraphBuilder
+import com.quadient.migration.api.dto.migrationmodel.builder.ParagraphStyleBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.SmsObjectBuilder
+import com.quadient.migration.api.dto.migrationmodel.builder.TextStyleBuilder
 import com.quadient.migration.api.repository.BaseTemplateRepository
 import com.quadient.migration.api.repository.DocumentObjectRepository
+import com.quadient.migration.api.repository.ParagraphStyleRepository
+import com.quadient.migration.api.repository.TextStyleRepository
 import com.quadient.migration.api.repository.VariableRepository
 import com.quadient.migration.api.repository.VariableStructureRepository
 import com.quadient.migration.service.InteractiveIcmDataCache
@@ -34,7 +38,9 @@ import com.quadient.migration.tools.shouldBeEqualTo
 import com.quadient.migration.tools.shouldBeNull
 import com.quadient.migration.tools.shouldNotBeNull
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.runs
 import io.mockk.verify
 import com.quadient.wfdxml.api.module.Layout
 import org.junit.jupiter.api.BeforeEach
@@ -51,6 +57,8 @@ class InspireBaseTemplateBuilderTest {
     private val icmDataCache = InteractiveIcmDataCache(ipsService, resourcePathProvider)
     private val baseTemplateRepository = mockk<BaseTemplateRepository>()
     private val documentObjectRepository = mockk<DocumentObjectRepository>()
+    private val textStyleRepository = mockk<TextStyleRepository>()
+    private val paragraphStyleRepository = mockk<ParagraphStyleRepository>()
     private val variableRepository = mockk<VariableRepository>()
     private val variableStructureRepository = mockk<VariableStructureRepository>()
     private val refInheritanceService = RefInheritanceServiceImpl(documentObjectRepository)
@@ -63,6 +71,8 @@ class InspireBaseTemplateBuilderTest {
         InspireVariableStructureBuilder(variableRepository, variableStructureRepository, config),
         refInheritanceService,
         documentObjectBuilder,
+        textStyleRepository,
+        paragraphStyleRepository,
     )
     private val xmlMapper = XmlMapper.builder().addModule(KotlinModule.Builder().build()).build()
 
@@ -86,6 +96,10 @@ class InspireBaseTemplateBuilderTest {
         every { variableStructureRepository.find(any()) } returns null
         every { documentObjectBuilder.collectLanguages(any<List<DocumentContent>>(), any()) } returns emptyList()
         every { documentObjectBuilder.findSingleImage(any()) } returns null
+        every { textStyleRepository.listAll() } returns emptyList()
+        every { paragraphStyleRepository.listAll() } returns emptyList()
+        every { documentObjectBuilder.buildTextStyles(any(), any()) } just runs
+        every { documentObjectBuilder.buildParagraphStyles(any(), any()) } just runs
     }
 
     @Test
@@ -109,6 +123,8 @@ class InspireBaseTemplateBuilderTest {
             InspireVariableStructureBuilder(variableRepository, variableStructureRepository, customConfig),
             refInheritanceService,
             documentObjectBuilder,
+            textStyleRepository,
+            paragraphStyleRepository,
         )
 
         subject.buildBaseTemplate(BaseTemplateBuilder("BT_1").build())
@@ -203,6 +219,8 @@ class InspireBaseTemplateBuilderTest {
             InspireVariableStructureBuilder(variableRepository, variableStructureRepository, customConfig),
             refInheritanceService,
             documentObjectBuilder,
+            textStyleRepository,
+            paragraphStyleRepository,
         )
         val dataDefinitionPath = givenDeployedDataDefinition(aVariableStructure("VS_1", name = "Structure"))
 
@@ -429,6 +447,41 @@ class InspireBaseTemplateBuilderTest {
         verify(exactly = 1) {
             documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), footerContent, "BT_1_Footer", any(), any())
         }
+    }
+
+    @Test
+    fun `buildBaseTemplate builds all non-mapped styles when it has base content`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1").addPage {
+            addArea("Footer") { contentPlacement(ContentPlacement.BaseTemplateLocked) }
+        }.build()
+        val textStyle = TextStyleBuilder("TS_1").definition { }.build()
+        val mappedTextStyle = TextStyleBuilder("TS_2").styleRef("TS_1").build()
+        val paragraphStyle = ParagraphStyleBuilder("PS_1").definition { }.build()
+        val mappedParagraphStyle = ParagraphStyleBuilder("PS_2").styleRef("PS_1").build()
+        every { textStyleRepository.listAll() } returns listOf(textStyle, mappedTextStyle)
+        every { paragraphStyleRepository.listAll() } returns listOf(paragraphStyle, mappedParagraphStyle)
+        every { documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), any(), any(), any(), any()) } returns emptyList()
+
+        // when
+        subject.buildBaseTemplate(
+            baseTemplate,
+            listOf(BaseAreaContent("Footer", listOf(ParagraphBuilder().string("footer").build()), listOf("T_1"), emptyList())),
+        )
+
+        // then
+        verify(exactly = 1) { documentObjectBuilder.buildTextStyles(any(), listOf(textStyle)) }
+        verify(exactly = 1) { documentObjectBuilder.buildParagraphStyles(any(), listOf(paragraphStyle)) }
+    }
+
+    @Test
+    fun `buildBaseTemplate builds no styles without base content`() {
+        // when
+        subject.buildBaseTemplate(BaseTemplateBuilder("BT_1").addPage { addArea("Body") }.build())
+
+        // then
+        verify(exactly = 0) { documentObjectBuilder.buildTextStyles(any(), any()) }
+        verify(exactly = 0) { documentObjectBuilder.buildParagraphStyles(any(), any()) }
     }
 
     @Test
