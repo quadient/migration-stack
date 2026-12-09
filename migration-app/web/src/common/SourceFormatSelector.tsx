@@ -2,7 +2,14 @@ import { useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.tsx";
-import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command.tsx";
+import {
+    Command,
+    CommandEmpty,
+    CommandGroup,
+    CommandInput,
+    CommandItem,
+    CommandList,
+} from "@/components/ui/command.tsx";
 import { errorMessage, setSourceFormat } from "@/common/configApi.ts";
 
 type SourceFormatSelectorProps = {
@@ -44,8 +51,12 @@ export function SourceFormatSelector({ formats, active, onChanged }: SourceForma
                     </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-72 p-0">
-                    <Command>
+                    <Command label="Source format">
+                        <CommandInput placeholder="Search…" />
                         <CommandList>
+                            <CommandEmpty className="py-2 text-center text-sm text-muted-foreground">
+                                No match
+                            </CommandEmpty>
                             <CommandGroup>
                                 {formats.map((format) => (
                                     <CommandItem key={format} value={format} onSelect={() => select(format)}>

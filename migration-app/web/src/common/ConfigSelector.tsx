@@ -2,7 +2,15 @@ import { useState } from "react";
 import { Check, ChevronsUpDown, Copy, FileText, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.tsx";
-import { Command, CommandGroup, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command.tsx";
+import {
+    Command,
+    CommandEmpty,
+    CommandGroup,
+    CommandInput,
+    CommandItem,
+    CommandList,
+    CommandSeparator,
+} from "@/components/ui/command.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.tsx";
 import { type CreateMode, errorMessage, selectConfig } from "@/common/configApi.ts";
 import { ConfigNameDialog } from "@/dialogs/configs/ConfigNameDialog.tsx";
@@ -61,8 +69,12 @@ export function ConfigSelector({ label, kind, names, templates, active, disabled
                 <Popover open={open} onOpenChange={setOpen}>
                     <PopoverTrigger asChild>{trigger}</PopoverTrigger>
                     <PopoverContent className="w-72 p-0">
-                        <Command>
+                        <Command label={`${label} config`}>
+                            <CommandInput placeholder="Search…" />
                             <CommandList>
+                                <CommandEmpty className="py-2 text-center text-sm text-muted-foreground">
+                                    No match
+                                </CommandEmpty>
                                 <CommandGroup>
                                     {names.map((name) => (
                                         <CommandItem key={name} value={name} onSelect={() => select(name)}>
@@ -73,8 +85,8 @@ export function ConfigSelector({ label, kind, names, templates, active, disabled
                                         </CommandItem>
                                     ))}
                                 </CommandGroup>
-                                <CommandSeparator />
-                                <CommandGroup>
+                                <CommandSeparator alwaysRender />
+                                <CommandGroup forceMount>
                                     <CommandItem value="__new__" onSelect={() => openNameDialog({ type: "new" })}>
                                         <Plus />
                                         New…
