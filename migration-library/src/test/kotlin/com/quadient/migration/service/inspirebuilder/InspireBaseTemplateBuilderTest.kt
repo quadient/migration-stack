@@ -1,6 +1,8 @@
 package com.quadient.migration.service.inspirebuilder
 
+import com.quadient.migration.api.dto.migrationmodel.DocumentContent
 import com.quadient.migration.api.dto.migrationmodel.EmailOptions
+import com.quadient.migration.api.dto.migrationmodel.ImageRef
 import com.quadient.migration.api.dto.migrationmodel.SmsOptions
 import com.quadient.migration.api.dto.migrationmodel.StringValue
 import com.quadient.migration.api.dto.migrationmodel.VariableStructure
@@ -8,9 +10,14 @@ import com.quadient.migration.api.dto.migrationmodel.VariableStructureRef
 import com.quadient.migration.api.dto.migrationmodel.builder.BaseTemplateBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.DocumentObjectBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.EmailObjectBuilder
+import com.quadient.migration.api.dto.migrationmodel.builder.ParagraphBuilder
+import com.quadient.migration.api.dto.migrationmodel.builder.ParagraphStyleBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.SmsObjectBuilder
+import com.quadient.migration.api.dto.migrationmodel.builder.TextStyleBuilder
 import com.quadient.migration.api.repository.BaseTemplateRepository
 import com.quadient.migration.api.repository.DocumentObjectRepository
+import com.quadient.migration.api.repository.ParagraphStyleRepository
+import com.quadient.migration.api.repository.TextStyleRepository
 import com.quadient.migration.api.repository.VariableRepository
 import com.quadient.migration.api.repository.VariableStructureRepository
 import com.quadient.migration.service.InteractiveIcmDataCache
@@ -19,7 +26,9 @@ import com.quadient.migration.service.deploy.utility.RefInheritanceServiceImpl
 import com.quadient.migration.service.ipsclient.IpsService
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.Color
+import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.IcmPath
+import com.quadient.migration.shared.Position
 import com.quadient.migration.shared.millimeters
 import com.quadient.migration.tools.aProjectConfig
 import com.quadient.migration.tools.model.aDocObj
@@ -29,10 +38,14 @@ import com.quadient.migration.tools.shouldBeEqualTo
 import com.quadient.migration.tools.shouldBeNull
 import com.quadient.migration.tools.shouldNotBeNull
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.runs
 import io.mockk.verify
+import com.quadient.wfdxml.api.module.Layout
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import tools.jackson.databind.JsonNode
 import tools.jackson.dataformat.xml.XmlMapper
 import tools.jackson.module.kotlin.KotlinModule
@@ -44,9 +57,12 @@ class InspireBaseTemplateBuilderTest {
     private val icmDataCache = InteractiveIcmDataCache(ipsService, resourcePathProvider)
     private val baseTemplateRepository = mockk<BaseTemplateRepository>()
     private val documentObjectRepository = mockk<DocumentObjectRepository>()
+    private val textStyleRepository = mockk<TextStyleRepository>()
+    private val paragraphStyleRepository = mockk<ParagraphStyleRepository>()
     private val variableRepository = mockk<VariableRepository>()
     private val variableStructureRepository = mockk<VariableStructureRepository>()
     private val refInheritanceService = RefInheritanceServiceImpl(documentObjectRepository)
+    private val documentObjectBuilder = mockk<InspireDocumentObjectBuilder>()
     private val subject = InspireBaseTemplateBuilder(
         icmDataCache,
         resourcePathProvider,
@@ -54,6 +70,9 @@ class InspireBaseTemplateBuilderTest {
         documentObjectRepository,
         InspireVariableStructureBuilder(variableRepository, variableStructureRepository, config),
         refInheritanceService,
+        documentObjectBuilder,
+        textStyleRepository,
+        paragraphStyleRepository,
     )
     private val xmlMapper = XmlMapper.builder().addModule(KotlinModule.Builder().build()).build()
 
@@ -75,6 +94,12 @@ class InspireBaseTemplateBuilderTest {
         every { documentObjectRepository.listAll() } returns emptyList()
         every { documentObjectRepository.find(any()) } returns null
         every { variableStructureRepository.find(any()) } returns null
+        every { documentObjectBuilder.collectLanguages(any<List<DocumentContent>>(), any()) } returns emptyList()
+        every { documentObjectBuilder.findSingleImage(any()) } returns null
+        every { textStyleRepository.listAll() } returns emptyList()
+        every { paragraphStyleRepository.listAll() } returns emptyList()
+        every { documentObjectBuilder.buildTextStyles(any(), any()) } just runs
+        every { documentObjectBuilder.buildParagraphStyles(any(), any()) } just runs
     }
 
     @Test
@@ -97,6 +122,9 @@ class InspireBaseTemplateBuilderTest {
             documentObjectRepository,
             InspireVariableStructureBuilder(variableRepository, variableStructureRepository, customConfig),
             refInheritanceService,
+            documentObjectBuilder,
+            textStyleRepository,
+            paragraphStyleRepository,
         )
 
         subject.buildBaseTemplate(BaseTemplateBuilder("BT_1").build())
@@ -190,6 +218,9 @@ class InspireBaseTemplateBuilderTest {
             documentObjectRepository,
             InspireVariableStructureBuilder(variableRepository, variableStructureRepository, customConfig),
             refInheritanceService,
+            documentObjectBuilder,
+            textStyleRepository,
+            paragraphStyleRepository,
         )
         val dataDefinitionPath = givenDeployedDataDefinition(aVariableStructure("VS_1", name = "Structure"))
 
@@ -355,6 +386,160 @@ class InspireBaseTemplateBuilderTest {
         // then
         val bodyFlowId = result["Flow"].first { it["Name"]?.stringValue() == "Body" }["Id"].stringValue()
         result["Pages"]["MainFlow"].stringValue().shouldBeEqualTo(bodyFlowId)
+    }
+
+    @Test
+    fun `buildBaseTemplate does not pick an area with base template content placement as the main flow`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1")
+            .addPage {
+                name("Page 1")
+                addArea("Header") {
+                    position { left(0.millimeters()); top(0.millimeters()); width(210.millimeters()); height(20.millimeters()) }
+                }
+                addArea("Body") {
+                    position { left(0.millimeters()); top(20.millimeters()); width(210.millimeters()); height(250.millimeters()) }
+                    contentPlacement(ContentPlacement.BaseTemplateEditable)
+                }
+            }
+            .build()
+
+        // when
+        val result = subject.buildBaseTemplate(baseTemplate).let { xmlMapper.readTree(it.trimIndent()) }["Layout"]["Layout"]
+
+        // then
+        val headerFlowId = result["Flow"].first { it["Name"]?.stringValue() == "Header" }["Id"].stringValue()
+        result["Pages"]["MainFlow"].stringValue().shouldBeEqualTo(headerFlowId)
+    }
+
+    @Test
+    fun `buildBaseTemplate builds base content into its flows and does not register locked flows as interactive`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1").addPage {
+            addArea("Body")
+            addArea("Header") { contentPlacement(ContentPlacement.BaseTemplateEditable) }
+            addArea("Footer") { contentPlacement(ContentPlacement.BaseTemplateLocked) }
+        }.build()
+        val headerContent = listOf(ParagraphBuilder().string("header").build())
+        val footerContent = listOf(ParagraphBuilder().string("footer").build())
+        every { documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), any(), any(), any(), any()) } answers {
+            listOf(firstArg<Layout>().addFlow().setName(arg<String>(3)))
+        }
+
+        // when
+        val result = subject.buildBaseTemplate(
+            baseTemplate,
+            listOf(
+                BaseAreaContent("Header", headerContent, listOf("T_1"), emptyList()),
+                BaseAreaContent("Footer", footerContent, listOf("T_1"), emptyList()),
+            ),
+        ).let { xmlMapper.readTree(it.trimIndent()) }["Layout"]["Layout"]
+
+        // then
+        fun flowIdOf(name: String) = result["Flow"].first { it["Name"]?.stringValue() == name }["Id"].stringValue()
+        result["Pages"]["InteractiveFlow"].toList().map { it["FlowId"].stringValue() }
+            .shouldBeEqualTo(listOf(flowIdOf("Body"), flowIdOf("Header")))
+        flowIdOf("BT_1_Header")
+        flowIdOf("BT_1_Footer")
+        verify(exactly = 1) {
+            documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), headerContent, "BT_1_Header", any(), any())
+        }
+        verify(exactly = 1) {
+            documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), footerContent, "BT_1_Footer", any(), any())
+        }
+    }
+
+    @Test
+    fun `buildBaseTemplate builds all non-mapped styles when it has base content`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1").addPage {
+            addArea("Footer") { contentPlacement(ContentPlacement.BaseTemplateLocked) }
+        }.build()
+        val textStyle = TextStyleBuilder("TS_1").definition { }.build()
+        val mappedTextStyle = TextStyleBuilder("TS_2").styleRef("TS_1").build()
+        val paragraphStyle = ParagraphStyleBuilder("PS_1").definition { }.build()
+        val mappedParagraphStyle = ParagraphStyleBuilder("PS_2").styleRef("PS_1").build()
+        every { textStyleRepository.listAll() } returns listOf(textStyle, mappedTextStyle)
+        every { paragraphStyleRepository.listAll() } returns listOf(paragraphStyle, mappedParagraphStyle)
+        every { documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), any(), any(), any(), any()) } returns emptyList()
+
+        // when
+        subject.buildBaseTemplate(
+            baseTemplate,
+            listOf(BaseAreaContent("Footer", listOf(ParagraphBuilder().string("footer").build()), listOf("T_1"), emptyList())),
+        )
+
+        // then
+        verify(exactly = 1) { documentObjectBuilder.buildTextStyles(any(), listOf(textStyle)) }
+        verify(exactly = 1) { documentObjectBuilder.buildParagraphStyles(any(), listOf(paragraphStyle)) }
+    }
+
+    @Test
+    fun `buildBaseTemplate builds no styles without base content`() {
+        // when
+        subject.buildBaseTemplate(BaseTemplateBuilder("BT_1").addPage { addArea("Body") }.build())
+
+        // then
+        verify(exactly = 0) { documentObjectBuilder.buildTextStyles(any(), any()) }
+        verify(exactly = 0) { documentObjectBuilder.buildParagraphStyles(any(), any()) }
+    }
+
+    @Test
+    fun `buildBaseTemplate builds a locked area with a single image as an image area instead of a flow`() {
+        // given
+        val position = Position(10.millimeters(), 20.millimeters(), 30.millimeters(), 40.millimeters())
+        val baseTemplate = BaseTemplateBuilder("BT_1").addPage {
+            addArea("Body")
+            addArea("Logo") { contentPlacement(ContentPlacement.BaseTemplateLocked).position(position) }
+            addArea("Signature") { contentPlacement(ContentPlacement.BaseTemplateEditable) }
+        }.build()
+        val logo = ImageRef("I_1")
+        val logoContent = listOf(logo)
+        val signatureContent = listOf(ImageRef("I_2"))
+        every { documentObjectBuilder.findSingleImage(logoContent) } returns logo
+        every { documentObjectBuilder.buildImageArea(any(), any(), logo, position, "LogoArea") } returns Unit
+        every { documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), any(), any(), any(), any()) } answers {
+            listOf(firstArg<Layout>().addFlow().setName(arg<String>(3)))
+        }
+
+        // when
+        val result = subject.buildBaseTemplate(
+            baseTemplate,
+            listOf(
+                BaseAreaContent("Logo", logoContent, listOf("T_1"), emptyList()),
+                BaseAreaContent("Signature", signatureContent, listOf("T_1"), emptyList()),
+            ),
+        ).let { xmlMapper.readTree(it.trimIndent()) }["Layout"]["Layout"]
+
+        // then
+        val flowNames = result["Flow"].toList().mapNotNull { it["Name"]?.stringValue() }
+        flowNames.contains("Logo").shouldBeEqualTo(false)
+        flowNames.contains("Signature").shouldBeEqualTo(true)
+        verify(exactly = 0) { documentObjectBuilder.buildDocumentContentAsFlows(any(), any(), logoContent, any(), any(), any()) }
+        verify(exactly = 1) { documentObjectBuilder.buildImageArea(any(), any(), logo, position, "LogoArea") }
+        verify(exactly = 0) { documentObjectBuilder.findSingleImage(signatureContent) }
+    }
+
+    @Test
+    fun `base template builder rejects duplicate interactive flow names across pages`() {
+        val error = assertThrows<IllegalArgumentException> {
+            BaseTemplateBuilder("BT_1")
+                .addPage { addArea("Body"); addArea("Footer") }
+                .addPage { addArea("Footer") }
+                .build()
+        }
+
+        error.message.orEmpty().contains("'Footer'").shouldBeEqualTo(true)
+    }
+
+    @Test
+    fun `buildBaseTemplate fails on duplicate interactive flow names`() {
+        val page = BaseTemplateBuilder("BT_1").addPage { addArea("Body") }.build().pages.single()
+        val baseTemplate = BaseTemplateBuilder("BT_1").build().copy(pages = listOf(page, page))
+
+        val error = assertThrows<IllegalArgumentException> { subject.buildBaseTemplate(baseTemplate) }
+
+        error.message.orEmpty().contains("'Body'").shouldBeEqualTo(true)
     }
 
     @Test

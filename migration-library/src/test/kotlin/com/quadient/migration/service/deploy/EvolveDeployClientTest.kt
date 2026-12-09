@@ -43,12 +43,14 @@ import com.quadient.migration.service.InteractiveResourcePathProvider
 import com.quadient.migration.service.deploy.utility.DeployOrderImpl
 import com.quadient.migration.service.deploy.utility.RefInheritanceServiceImpl
 import com.quadient.migration.service.inspirebuilder.BaseTemplateChannelModels
+import com.quadient.migration.service.inspirebuilder.BaseTemplateContentResolver
 import com.quadient.migration.service.inspirebuilder.InspireBaseTemplateBuilder
 import com.quadient.migration.service.inspirebuilder.InspireVariableStructureBuilder
 import com.quadient.migration.service.ipsclient.IpsClientException
 import com.quadient.migration.service.ipsclient.IpsService
 import com.quadient.migration.service.ipsclient.OperationResult
 import com.quadient.migration.service.ipsclient.Version
+import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.IcmPath
 import com.quadient.migration.shared.Position
@@ -122,7 +124,7 @@ class EvolveDeployClientTest {
     val refInheritanceService = RefInheritanceServiceImpl(documentObjectRepository)
 
     val conflictDetector = ConflictDetectorImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, variableStructureRepository, statusTrackingRepository, resourcePathProvider, projectConfig.inspireOutput)
-    val progressReporter = ProgressReporterImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, documentObjectBuilder, statusTrackingRepository, resourcePathProvider, projectConfig.inspireOutput)
+    val progressReporter = ProgressReporterImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, documentObjectBuilder, statusTrackingRepository, resourcePathProvider, projectConfig.inspireOutput, BaseTemplateContentResolver(documentObjectRepository, baseTemplateRepository))
 
     private fun createSubject(
         projectConfig: ProjectConfig = this.projectConfig,
@@ -154,6 +156,7 @@ class EvolveDeployClientTest {
         ipsService,
         storage,
         inspireVariableStructureBuilder,
+        BaseTemplateContentResolver(documentObjectRepository, baseTemplateRepository),
     )
 
     private val subject = createSubject()
@@ -513,6 +516,22 @@ class EvolveDeployClientTest {
 
         result.errors.single().message.shouldBeEqualTo(
             "Failed to deploy base template 'Letter' to $letterBaseTemplatePath: Base template 'BT_1' must contain at least one area to be deployed to Evolve output"
+        )
+        verify(exactly = 0) { caClient.createBaseTemplateDraft(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `deployBaseTemplates records error when an area has base template content placement`() {
+        mockBaseTemplatesToDeploy(BaseTemplateBuilder("BT_1").name("Letter").addPage {
+            addArea("Body")
+            addArea("Footer") { contentPlacement(ContentPlacement.BaseTemplateLocked) }
+        }.build())
+
+        val result = subject.deployBaseTemplates()
+
+        result.errors.single().message.shouldBeEqualTo(
+            "Failed to deploy base template 'Letter' to $letterBaseTemplatePath: Base template content placement is not " +
+                "supported for Evolve output. Set the content placement of flow(s) 'Footer' to Template."
         )
         verify(exactly = 0) { caClient.createBaseTemplateDraft(any(), any(), any(), any(), any()) }
     }

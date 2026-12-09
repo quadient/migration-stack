@@ -46,12 +46,18 @@ import com.quadient.migration.service.deploy.utility.PostProcessImpl
 import com.quadient.migration.service.deploy.utility.ConflictDetectorImpl
 import com.quadient.migration.service.deploy.utility.ProgressReporterImpl
 import com.quadient.migration.service.deploy.utility.PostProcessor
+import com.quadient.migration.service.deploy.utility.DeployKind
+import com.quadient.migration.service.deploy.utility.DeployTask
+import com.quadient.migration.service.deploy.utility.ReportedBaseTemplate
 import com.quadient.migration.service.deploy.utility.ResourceType
 import com.quadient.migration.service.deploy.utility.ResultTrackerImpl
+import com.quadient.migration.service.deploy.utility.ResultTracker
 import com.quadient.migration.service.inspirebuilder.InteractiveDocumentObjectBuilder
 import com.quadient.migration.service.InteractiveResourcePathProvider
 import com.quadient.migration.service.deploy.utility.DeployOrderImpl
 import com.quadient.migration.service.deploy.utility.RefInheritanceServiceImpl
+import com.quadient.migration.service.inspirebuilder.BaseTemplateContentResolver
+import com.quadient.migration.service.inspirebuilder.BaseAreaContent
 import com.quadient.migration.service.inspirebuilder.InspireBaseTemplateBuilder
 import com.quadient.migration.service.inspirebuilder.InspireVariableStructureBuilder
 import com.quadient.migration.service.ipsclient.IpsClientException
@@ -96,6 +102,7 @@ import io.mockk.runs
 import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlin.time.Clock
 import org.jetbrains.exposed.v1.core.Op
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -120,6 +127,7 @@ class InteractiveDeployClientTest {
     val statusTrackingRepository = mockk<StatusTrackingRepository>()
     val documentObjectBuilder = mockk<InteractiveDocumentObjectBuilder>()
     val baseTemplateBuilder = mockk<InspireBaseTemplateBuilder>()
+    val baseTemplateContentResolver = mockk<BaseTemplateContentResolver>()
     val ipsService = mockk<IpsService>()
     val storage = mockk<Storage>()
     val config = aProjectConfig(
@@ -130,7 +138,7 @@ class InteractiveDeployClientTest {
     val postProcess = PostProcessImpl(ipsService, documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, textStyleRepository, paragraphStyleRepository)
     val resourcePathProvider = mockk<InteractiveResourcePathProvider>()
     val conflictDetector = ConflictDetectorImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, variableStructureRepository, statusTrackingRepository, resourcePathProvider, config.inspireOutput)
-    val progressReporter = ProgressReporterImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, documentObjectBuilder, statusTrackingRepository, resourcePathProvider, config.inspireOutput)
+    val progressReporter = ProgressReporterImpl(documentObjectRepository, imageRepository, attachmentRepository, displayRuleRepository, documentObjectBuilder, statusTrackingRepository, resourcePathProvider, config.inspireOutput, baseTemplateContentResolver)
     val deployOrder = DeployOrderImpl(documentObjectRepository)
     val refInheritanceService = RefInheritanceServiceImpl(documentObjectRepository)
 
@@ -164,6 +172,7 @@ class InteractiveDeployClientTest {
         ipsService,
         storage,
         InspireVariableStructureBuilder(variableRepository, variableStructureRepository, config),
+        baseTemplateContentResolver,
     )
 
     @BeforeEach
@@ -172,7 +181,8 @@ class InteractiveDeployClientTest {
             val documentObject = firstArg<DocumentObject>()
             (documentObject.internal ?: false) || documentObject.type == DocumentObjectType.Page
         }
-        every { documentObjectBuilder.collectLanguages(any()) } returns emptyList()
+        every { documentObjectBuilder.collectLanguages(any<DocumentObject>()) } returns emptyList()
+        every { baseTemplateContentResolver.resolve(any()) } returns emptyList()
         every { ipsService.writeMetadata(any()) } just runs
         every { ipsService.setProductionApprovalState(any<List<IcmPath>>()) } returns OperationResult.Success
         every { documentObjectRepository.find(any()) } returns null
@@ -676,6 +686,114 @@ class InteractiveDeployClientTest {
         result.deployed.shouldBeOfSize(1)
         verify { ipsService.xml2wfd(eq("<xml />"), eq(targetPath)) }
         verify { ipsService.setProductionApprovalState(eq(listOf(targetPath))) }
+    }
+
+    @Test
+    fun `deployBaseTemplates deploys base content with warnings and then its external blocks`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1").build()
+        val block = aBlock("B_1")
+        val contents = listOf(BaseAreaContent("Footer", listOf(aDocumentObjectRef("B_1")), listOf("T_1"), listOf("ignored rule")))
+        val targetPath = "icm://Interactive/BaseTemplates/BT_1.wfd".toIcmPath()
+        every { baseTemplateRepository.listAll() } returns listOf(baseTemplate)
+        every { baseTemplateContentResolver.resolve(baseTemplate) } returns contents
+        every { baseTemplateBuilder.buildBaseTemplate(baseTemplate, contents) } returns "<xml />"
+        every { documentObjectRepository.find("B_1") } returns block
+        every { documentObjectRepository.findOrFail("B_1") } returns block
+        every { resourcePathProvider.getBaseTemplatePath(baseTemplate) } returns targetPath
+        every { ipsService.xml2wfd(any(), any<IcmPath>()) } returns OperationResult.Success
+        every { statusTrackingRepository.findLastEventRelevantToOutput(any(), any(), any()) } returns Active()
+        every {
+            statusTrackingRepository.deployed(any(), any<Uuid>(), any(), any(), any(), any(), any(), any())
+        } returns aDeployedStatus("id")
+        val spy = spyk(subject())
+        every { spy.deployDocumentObjectsInternal(any(), any(), any(), any(), any(), any()) } answers {
+            secondArg<ResultTracker>().deploymentResult
+        }
+
+        // when
+        val result = spy.deployBaseTemplates()
+
+        // then
+        result.warnings.shouldBeEqualTo(listOf(DeploymentWarning("BT_1", "ignored rule", deployed = true)))
+        verify {
+            statusTrackingRepository.deployed(
+                "BT_1", any<Uuid>(), any(), ResourceType.BaseTemplate, targetPath, config.inspireOutput, any(), listOf("ignored rule"),
+            )
+        }
+        verifyOrder {
+            ipsService.xml2wfd("<xml />", targetPath)
+            spy.deployDocumentObjectsInternal(listOf(block), any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `progress report includes base templates and the deploy tasks handling each item`() {
+        // given
+        val baseTemplate = BaseTemplateBuilder("BT_1").build()
+        val template = aTemplate("T_1", listOf(ImageRef("I_1")))
+        val contents = listOf(BaseAreaContent("Footer", listOf(ImageRef("I_1"), ImageRef("I_2")), listOf("T_1"), emptyList()))
+        every { baseTemplateContentResolver.resolve(baseTemplate) } returns contents
+        every { imageRepository.find("I_1") } returns aImage("I_1")
+        every { imageRepository.find("I_2") } returns aImage("I_2")
+        every { resourcePathProvider.getDocumentObjectPath(any<DocumentObject>()) } returns "icm://T_1.jld".toIcmPath()
+        every { resourcePathProvider.getImagePath(any()) } returns "icm://image.jpg".toIcmPath()
+        every { resourcePathProvider.getBaseTemplatePath(baseTemplate) } returns "icm://BT_1.wfd".toIcmPath()
+        every { statusTrackingRepository.findEventsRelevantToOutput(any(), any(), any()) } returns listOf(Active())
+        every {
+            statusTrackingRepository.findEventsRelevantToOutput("BT_1", ResourceType.BaseTemplate, any())
+        } returns listOf(
+            Deployed(Uuid.random(), Clock.System.now(), config.inspireOutput, "icm://BT_1.wfd".toIcmPath(), warnings = listOf("ignored rule"))
+        )
+
+        // when
+        val report = progressReporter.createProgressReport(listOf(template), listOf(baseTemplate))
+
+        // then
+        val baseTemplateItem = report.items[Pair("BT_1", ResourceType.BaseTemplate)] as ReportedBaseTemplate
+        baseTemplateItem.contents.shouldBeEqualTo(contents)
+        baseTemplateItem.deployKind.shouldBeEqualTo(DeployKind.Keep)
+        baseTemplateItem.lastStatus.warnings.shouldBeEqualTo(listOf("ignored rule"))
+        baseTemplateItem.deployTasks.toList().shouldBeEqualTo(listOf(DeployTask.DeployBaseTemplates))
+        report.items[Pair("T_1", ResourceType.DocumentObject)]!!.deployTasks.toList()
+            .shouldBeEqualTo(listOf(DeployTask.DeployDocumentObjects))
+        report.items[Pair("I_1", ResourceType.Image)]!!.deployTasks.toList()
+            .shouldBeEqualTo(listOf(DeployTask.DeployBaseTemplates, DeployTask.DeployDocumentObjects))
+        report.items[Pair("I_2", ResourceType.Image)]!!.deployTasks.toList()
+            .shouldBeEqualTo(listOf(DeployTask.DeployBaseTemplates))
+    }
+
+    @Test
+    fun `deployBaseTemplates reports a failed build without deploying its resources and continues`() {
+        // given
+        val failing = BaseTemplateBuilder("BT_1").build()
+        val other = BaseTemplateBuilder("BT_2").build()
+        val failingPath = "icm://Interactive/BaseTemplates/BT_1.wfd".toIcmPath()
+        val otherPath = "icm://Interactive/BaseTemplates/BT_2.wfd".toIcmPath()
+        val contents = listOf(BaseAreaContent("Footer", listOf(ImageRef("I_1")), listOf("T_1"), emptyList()))
+        every { baseTemplateRepository.listAll() } returns listOf(failing, other)
+        every { baseTemplateContentResolver.resolve(failing) } returns contents
+        every { baseTemplateBuilder.buildBaseTemplate(failing, contents) } throws IllegalArgumentException("duplicate flow names")
+        every { baseTemplateBuilder.buildBaseTemplate(other) } returns "<xml />"
+        every { resourcePathProvider.getBaseTemplatePath(failing) } returns failingPath
+        every { resourcePathProvider.getBaseTemplatePath(other) } returns otherPath
+        every { ipsService.xml2wfd(any(), any<IcmPath>()) } returns OperationResult.Success
+        every { statusTrackingRepository.findLastEventRelevantToOutput(any(), any(), any()) } returns Active()
+        every {
+            statusTrackingRepository.error(any(), any<Uuid>(), any(), any(), any(), any(), any())
+        } returns aErrorStatus("BT_1")
+        every {
+            statusTrackingRepository.deployed(any(), any<Uuid>(), any(), any(), any(), any(), any(), any())
+        } returns aDeployedStatus("BT_2")
+
+        // when
+        val result = subject().deployBaseTemplates()
+
+        // then
+        result.errors.single().message.shouldBeEqualTo("Failed to build base template 'BT_1': duplicate flow names")
+        verify(exactly = 0) { statusTrackingRepository.findLastEventRelevantToOutput("I_1", ResourceType.Image, any()) }
+        verify(exactly = 0) { ipsService.xml2wfd(any(), failingPath) }
+        verify { ipsService.xml2wfd("<xml />", otherPath) }
     }
 
     @Test

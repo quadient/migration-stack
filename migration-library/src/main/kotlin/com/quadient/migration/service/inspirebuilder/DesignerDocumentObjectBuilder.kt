@@ -12,7 +12,6 @@ import com.quadient.migration.api.repository.TextStyleRepository
 import com.quadient.migration.api.repository.VariableRepository
 import com.quadient.migration.service.IcmDataCache
 import com.quadient.migration.service.ResourcePathProvider
-import com.quadient.migration.service.resolveAliases
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.api.dto.migrationmodel.EmailOptions
 import com.quadient.migration.shared.IcmPath
@@ -388,27 +387,9 @@ class DesignerDocumentObjectBuilder(
     ) {
         val position = areaModel.position ?: defaultPosition
 
-        val content = areaModel.content.resolveAliases(imageRepository, attachmentRepository)
-        if (content.size == 1 && content.first() is ImageRef) {
-            val imageRef = content.first() as ImageRef
-            val imageModel = imageRepository.findOrFail(imageRef.id)
-
-            when (val imagePlaceholder = getImagePlaceholder(imageModel)) {
-                is ImagePlaceholderResult.Skip -> return
-                is ImagePlaceholderResult.RenderAsNormal -> {
-                    page.addImageArea().setPosX(position.x.toMeters()).setPosY(position.y.toMeters())
-                        .setWidth(position.width.toMeters()).setHeight(position.height.toMeters())
-                        .setImage(getOrBuildImage(layout, imageModel, imageModel.alternateText))
-                        .also { area -> areaModel.name?.takeIf { it.isNotBlank() }?.let { area.setName(it) } }
-                }
-                is ImagePlaceholderResult.Placeholder -> {
-                    val flow = layout.addFlow()
-                    flow.addParagraph().addText().appendText(imagePlaceholder.value)
-                    page.addFlowArea().setPosX(position.x.toMeters()).setPosY(position.y.toMeters())
-                        .setWidth(position.width.toMeters()).setHeight(position.height.toMeters()).setFlow(flow)
-                        .also { area -> areaModel.name?.takeIf { it.isNotBlank() }?.let { area.setName(it) } }
-                }
-            }
+        val singleImage = findSingleImage(areaModel.content)
+        if (singleImage != null) {
+            buildImageArea(layout, page, singleImage, position, areaModel.name)
         } else {
             val areaFlow = buildDocumentContentAsSingleFlow(
                 layout,

@@ -49,6 +49,7 @@ import com.quadient.migration.shared.GridHorizontalAlignment
 import com.quadient.migration.shared.OnMobile
 import com.quadient.migration.shared.ImageType
 import com.quadient.migration.shared.LineSpacing
+import com.quadient.migration.shared.Position
 import com.quadient.migration.shared.ParagraphPdfTaggingRule as ParagraphPdfTaggingRuleModel
 import com.quadient.migration.shared.SuperOrSubscript
 import com.quadient.migration.shared.TabType
@@ -60,6 +61,7 @@ import com.quadient.wfdxml.api.layoutnodes.email.EmailComponentGrid
 import com.quadient.migration.shared.ColumnDistribution
 import com.quadient.wfdxml.api.layoutnodes.Image as WfdXmlImage
 import com.quadient.wfdxml.api.layoutnodes.LocationType
+import com.quadient.wfdxml.api.layoutnodes.Page as WfdXmlPage
 import com.quadient.wfdxml.api.layoutnodes.Pages
 import com.quadient.wfdxml.api.layoutnodes.ParagraphStyle as WfdXmlParagraphStyle
 import com.quadient.wfdxml.api.layoutnodes.ParagraphStyle.LineSpacingType.*
@@ -129,9 +131,12 @@ abstract class InspireDocumentObjectBuilder(
 
     abstract fun shouldIncludeInternalDependency(documentObject: DocumentObject): Boolean
 
-    fun collectLanguages(documentObject: DocumentObject): List<String> {
+    fun collectLanguages(documentObject: DocumentObject): List<String> =
+        collectLanguages(documentObject.content, setOf(documentObject.id))
+
+    fun collectLanguages(content: List<DocumentContent>, visitedIds: Set<String> = emptySet()): List<String> {
         val languages = mutableSetOf<String>()
-        val visitedDocumentObjectIds = mutableSetOf(documentObject.id)
+        val visitedDocumentObjectIds = visitedIds.toMutableSet()
 
         fun List<TableRow>.flattenRows(): List<Table.Row> =
             flatMap { row ->
@@ -215,7 +220,7 @@ abstract class InspireDocumentObjectBuilder(
             }
         }
 
-        collectLanguagesFromContent(documentObject.content)
+        collectLanguagesFromContent(content)
 
         val defaultLanguage = projectConfig.defaultLanguage
         return languages.sortedWith(compareBy<String> { it != defaultLanguage }.thenBy { it })
@@ -623,6 +628,28 @@ abstract class InspireDocumentObjectBuilder(
         }
 
         return image
+    }
+
+    fun findSingleImage(content: List<DocumentContent>): ImageRef? {
+        return content.resolveAliases(imageRepository, attachmentRepository).singleOrNull() as? ImageRef
+    }
+
+    fun buildImageArea(layout: Layout, page: WfdXmlPage, imageRef: ImageRef, position: Position?, name: String?) {
+        val imageModel = imageRepository.findOrFail(imageRef.id)
+
+        val area = when (val imagePlaceholder = getImagePlaceholder(imageModel)) {
+            is ImagePlaceholderResult.Skip -> return
+            is ImagePlaceholderResult.RenderAsNormal -> page.addImageArea()
+                .setImage(getOrBuildImage(layout, imageModel, imageModel.alternateText))
+            is ImagePlaceholderResult.Placeholder -> {
+                val flow = layout.addFlow()
+                flow.addParagraph().addText().appendText(imagePlaceholder.value)
+                page.addFlowArea().setFlow(flow)
+            }
+        }
+
+        position?.let { area.setPositionAndSize(it.x.toMeters(), it.y.toMeters(), it.width.toMeters(), it.height.toMeters()) }
+        name?.takeIf { it.isNotBlank() }?.let { area.setName(it) }
     }
 
     protected abstract fun applyImageAlternateText(layout: Layout, image: WfdXmlImage, alternateText: String)

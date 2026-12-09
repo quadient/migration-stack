@@ -28,6 +28,7 @@ class Deployed(
     val output: InspireOutput,
     val icmPath: IcmPath?,
     val data: Map<String, String> = emptyMap(),
+    val warnings: List<String> = emptyList(),
 ) : StatusEvent()
 
 @Serializable

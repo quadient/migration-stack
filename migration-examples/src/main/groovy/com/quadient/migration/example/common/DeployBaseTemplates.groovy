@@ -5,6 +5,7 @@
 //! ---
 package com.quadient.migration.example.common
 
+import com.quadient.migration.example.common.util.DeploymentReportWriter
 import groovy.transform.Field
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -17,6 +18,9 @@ def start = System.currentTimeMillis()
 deploymentResult = migration.deployClient.deployBaseTemplates()
 @Field static Logger log = LoggerFactory.getLogger(this.class.name)
 
+def report = migration.deployClient.progressReport(null)
+DeploymentReportWriter.writeDeploymentReport(binding, report, migration.projectConfig.name)
+
 if (!deploymentResult.deployed.empty) {
     for (def item : deploymentResult.deployed) {
         log.info "Deployed ${item.type.toString()} '${item.id}' to '${item.targetPath}'"
@@ -25,7 +29,7 @@ if (!deploymentResult.deployed.empty) {
 
 if (!deploymentResult.warnings.empty) {
     for (def item : deploymentResult.warnings) {
-        log.warn "Item '${item.id}' deployed with warning: ${item.message}"
+        log.warn "Item '${item.id}' ${item.deployed ? 'deployed' : 'not deployed'} with warning: ${item.message}"
     }
 }
 

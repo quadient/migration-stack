@@ -34,7 +34,7 @@ enum class ResourceType {
 }
 
 data class DeploymentError(val id: String, val message: String)
-data class DeploymentWarning(val id: String, val message: String)
+data class DeploymentWarning(val id: String, val message: String, val deployed: Boolean = false)
 
 interface ResultTracker {
     val deploymentResult: DeploymentResult
@@ -52,7 +52,7 @@ interface ResultTracker {
     fun deployedDisplayRule(id: String, targetPath: IcmPath)
     fun warningDisplayRule(id: String, path: IcmPath, message: String)
     fun errorDisplayRule(id: String, path: IcmPath, message: String)
-    fun deployedBaseTemplate(id: String, targetPath: IcmPath)
+    fun deployedBaseTemplate(id: String, targetPath: IcmPath, warnings: List<String> = emptyList())
     fun errorBaseTemplate(id: String, targetPath: IcmPath?, message: String)
     fun deployedDataDefinition(id: String, targetPath: IcmPath)
     fun errorDataDefinition(id: String, targetPath: IcmPath?, message: String)
@@ -228,7 +228,7 @@ class ResultTrackerImpl(
         deploymentResult.errors.add(DeploymentError(id, message))
     }
 
-    override fun deployedBaseTemplate(id: String, targetPath: IcmPath) {
+    override fun deployedBaseTemplate(id: String, targetPath: IcmPath, warnings: List<String>) {
         statusTrackingRepository?.deployed(
             id = id,
             deploymentId = deploymentId,
@@ -236,8 +236,10 @@ class ResultTrackerImpl(
             resourceType = ResourceType.BaseTemplate,
             output = inspireOutput,
             icmPath = targetPath,
+            warnings = warnings,
         )
         deploymentResult.deployed.add(DeploymentInfo(id, ResourceType.BaseTemplate, targetPath))
+        warnings.forEach { deploymentResult.warnings.add(DeploymentWarning(id, it, deployed = true)) }
     }
 
     override fun errorBaseTemplate(id: String, targetPath: IcmPath?, message: String) {

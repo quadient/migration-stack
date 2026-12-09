@@ -4,6 +4,7 @@ import com.quadient.migration.api.ProjectConfig
 import com.quadient.migration.api.repository.StatusTrackingRepository
 import com.quadient.migration.data.Active
 import com.quadient.migration.data.Deployed
+import com.quadient.migration.api.dto.migrationmodel.BaseTemplate
 import com.quadient.migration.api.dto.migrationmodel.DisplayRuleRef
 import com.quadient.migration.api.dto.migrationmodel.DocumentObject
 import com.quadient.migration.api.dto.migrationmodel.DocumentObjectRef
@@ -14,6 +15,7 @@ import com.quadient.migration.api.dto.migrationmodel.DisplayRule
 import com.quadient.migration.api.dto.migrationmodel.Image
 import com.quadient.migration.api.dto.migrationmodel.ImageRef
 import com.quadient.migration.api.dto.migrationmodel.ParagraphStyleRef
+import com.quadient.migration.api.dto.migrationmodel.Ref
 import com.quadient.migration.api.dto.migrationmodel.ResourceRef
 import com.quadient.migration.api.dto.migrationmodel.TextStyleRef
 import com.quadient.migration.api.dto.migrationmodel.VariableRef
@@ -101,6 +103,7 @@ sealed class DeployClient(
 
     abstract fun getAllDocumentObjectsToDeploy(): List<DocumentObject>
     abstract fun getDocumentObjectsToDeploy(documentObjectIds: List<String>): List<DocumentObject>
+    abstract fun getAllBaseTemplatesToDeploy(): List<BaseTemplate>
     abstract fun deployDocumentObjectsInternal(
         documentObjects: List<DocumentObject>,
         tracker: ResultTracker,
@@ -130,7 +133,7 @@ sealed class DeployClient(
         val ordered = if (skipDependencies) {
             refInheritanceService.apply(deployOrder(documentObjects))
         } else {
-            val dependencies = documentObjects.flatMap { it.findDependencies() }.filter { it.internal != true }
+            val dependencies = documentObjects.flatMap { findDependencies(it.collectRefs()) }.filter { it.internal != true }
             refInheritanceService.apply(deployOrder((documentObjects + dependencies).toSet().toList()))
         }
 
@@ -144,17 +147,24 @@ sealed class DeployClient(
 
     protected open fun prepareDocumentObjectsDeployment(documentObjects: List<DocumentObject>) {}
 
+    protected fun DocumentObject.toContentRefs() = ContentRefs(id, collectRefs(), baseTemplate, variableStructureRef)
+
+    protected fun externalDependencies(contents: List<ContentRefs>): List<DocumentObject> {
+        val dependencies = contents.flatMap { findDependencies(it.refs) }.filter { it.internal != true }
+        return refInheritanceService.apply(deployOrder(dependencies.distinctBy { it.id }))
+    }
+
     protected fun deployImagesAndAttachments(
-        documentObjects: List<DocumentObject>,
+        contents: List<ContentRefs>,
         tracker: ResultTracker,
         deployImageCb: (Image, IcmPath, ByteArray) -> OperationResult,
         deployAttachmentCb: (Attachment, IcmPath, ByteArray) -> OperationResult,
     ) {
-        val allResourceRefs = documentObjects.flatMap {
+        val allResourceRefs = contents.flatMap {
             try {
-                it.getAllDocumentObjectResourceRefs()
+                collectResourceRefs(it.refs)
             } catch (e: IllegalStateException) {
-                tracker.deploymentResult.errors.add(DeploymentError(it.id, e.message ?: ""))
+                tracker.deploymentResult.errors.add(DeploymentError(it.ownerId, e.message ?: ""))
                 emptyList()
             }
         }.map { resolveAlias(it, imageRepository, attachmentRepository) }
@@ -357,7 +367,7 @@ sealed class DeployClient(
         } else {
             getAllDocumentObjectsToDeploy()
         }
-        return createProgressReport(documentObjects, deployId)
+        return createProgressReport(documentObjects, getAllBaseTemplatesToDeploy(), deployId)
     }
 
     fun validateConflicts(): ValidationResult {
@@ -375,9 +385,9 @@ sealed class DeployClient(
         }
     }
 
-    private fun DocumentObject.findDependencies(): List<DocumentObject> {
+    private fun findDependencies(refs: Collection<Ref>): List<DocumentObject> {
         val dependencies = mutableListOf<DocumentObject>()
-        this.collectRefs().forEach { ref ->
+        refs.forEach { ref ->
             when (ref) {
                 is DisplayRuleRef, is TextStyleRef, is ParagraphStyleRef, is VariableRef, is VariableStructureRef, is BaseTemplateRef -> {}
                 is ImageRef -> {}
@@ -387,17 +397,17 @@ sealed class DeployClient(
                     if (shouldIncludeDependency(model)) {
                         dependencies.add(model)
                     }
-                    dependencies.addAll(model.findDependencies())
+                    dependencies.addAll(findDependencies(model.collectRefs()))
                 }
             }
         }
         return dependencies
     }
 
-    private fun DocumentObject.getAllDocumentObjectResourceRefs(): List<ResourceRef> {
+    private fun collectResourceRefs(refs: Collection<Ref>): List<ResourceRef> {
         val resources = mutableListOf<ResourceRef>()
 
-        this.collectRefs().forEach { ref ->
+        refs.forEach { ref ->
             when (ref) {
                 is DisplayRuleRef, is TextStyleRef, is ParagraphStyleRef, is VariableRef, is VariableStructureRef, is BaseTemplateRef -> {}
                 is ResourceRef -> resources.add(ref)
@@ -406,7 +416,7 @@ sealed class DeployClient(
                         ?: error("Unable to collect resource references because inner document object '${ref.id}' was not found.")
 
                     if (documentObjectBuilder.shouldIncludeInternalDependency(model)) {
-                        resources.addAll(model.getAllDocumentObjectResourceRefs())
+                        resources.addAll(collectResourceRefs(model.collectRefs()))
                     }
                 }
             }

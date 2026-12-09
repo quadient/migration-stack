@@ -7,8 +7,10 @@ import com.quadient.migration.api.dto.migrationmodel.builder.components.HasTarge
 import com.quadient.migration.api.dto.migrationmodel.builder.components.HasVariableStructureRef
 import com.quadient.migration.shared.BaseTemplateArea
 import com.quadient.migration.shared.BaseTemplatePage
+import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.Position
 import com.quadient.migration.shared.Size
+import com.quadient.migration.shared.requireUniqueInteractiveFlowNames
 
 @DslMarker
 annotation class BaseTemplateBuilderDsl
@@ -43,13 +45,16 @@ class BaseTemplateBuilder(id: String) : DtoBuilderBase<BaseTemplate, BaseTemplat
     fun addPages(pages: List<Page>) = apply { this.pages.addAll(pages) }
 
     override fun build(): BaseTemplate {
+        val builtPages = pages.map(Page::build)
+        builtPages.requireUniqueInteractiveFlowNames(id)
+
         return BaseTemplate(
             id = id,
             name = name,
             originLocations = originLocations,
             customFields = customFields,
             targetFolder = targetFolder,
-            pages = pages.map(Page::build),
+            pages = builtPages,
             variableStructureRef = variableStructureRef,
         )
     }
@@ -112,6 +117,7 @@ class BaseTemplateBuilder(id: String) : DtoBuilderBase<BaseTemplate, BaseTemplat
         var flowToNextPage: Boolean = false; private set
         var name: String? = null; private set
         var dynamicHeight: Boolean = false; private set
+        var contentPlacement: ContentPlacement = ContentPlacement.Template; private set
 
         /**
          * Set whether the flow area should flow to the next page.
@@ -128,6 +134,13 @@ class BaseTemplateBuilder(id: String) : DtoBuilderBase<BaseTemplate, BaseTemplat
         fun dynamicHeight(dynamicHeight: Boolean) = apply { this.dynamicHeight = dynamicHeight }
 
         /**
+         * Set where the content of standard areas targeting this area (by interactive flow name) is deployed.
+         * @param contentPlacement Content placement. Default is [ContentPlacement.Template].
+         * @return The [Area] instance for method chaining.
+         */
+        fun contentPlacement(contentPlacement: ContentPlacement) = apply { this.contentPlacement = contentPlacement }
+
+        /**
          * Set the display name of the area. When not set, a name derived from the interactive flow name is used.
          * @param name Display name of the area.
          * @return The [Area] instance for method chaining.
@@ -141,6 +154,7 @@ class BaseTemplateBuilder(id: String) : DtoBuilderBase<BaseTemplate, BaseTemplat
                 flowToNextPage = flowToNextPage,
                 name = name,
                 dynamicHeight = dynamicHeight,
+                contentPlacement = contentPlacement,
             )
         }
     }

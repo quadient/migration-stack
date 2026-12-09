@@ -10,6 +10,7 @@ import com.quadient.migration.api.repository.DocumentObjectRepository
 import com.quadient.migration.example.Utils
 import com.quadient.migration.shared.BaseTemplateArea
 import com.quadient.migration.shared.BaseTemplatePage
+import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.Position
 import com.quadient.migration.shared.Size
@@ -51,12 +52,12 @@ class LayoutExportTest {
         LayoutExport.run(migration, mappingFile)
 
         def expected = """\
-            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
-            full tmpl,,full page,,Standard,,test flow2,,false,false,0,0mm,0mm,0mm,0mm,,,
-            full tmpl,,full page,,Standard,,test flow3,,true,false,1,0mm,0mm,0mm,0mm,,,
-            full tmpl,,full page,,Standard,,,,false,false,2,0mm,0mm,0mm,0mm,,,
-            full tmpl,,full page,,Standard,,test flow5,,false,false,3,0mm,0mm,0mm,0mm,,,
-            ,,unreferenced page,,Standard,,test flow,,true,false,0,0mm,0mm,0mm,0mm,,,
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            full tmpl,,full page,,Standard,,test flow2,,false,false,,,0,0mm,0mm,0mm,0mm,,,
+            full tmpl,,full page,,Standard,,test flow3,,true,false,,,1,0mm,0mm,0mm,0mm,,,
+            full tmpl,,full page,,Standard,,,,false,false,,,2,0mm,0mm,0mm,0mm,,,
+            full tmpl,,full page,,Standard,,test flow5,,false,false,,,3,0mm,0mm,0mm,0mm,,,
+            ,,unreferenced page,,Standard,,test flow,,true,false,,,0,0mm,0mm,0mm,0mm,,,
             """.stripIndent()
         Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
     }
@@ -74,10 +75,10 @@ class LayoutExportTest {
         LayoutExport.run(migration, mappingFile)
 
         def expected = """\
-            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
-            tmpl with areas,,,,Standard,,Address Content,,false,false,0,0mm,0mm,0mm,0mm,,,
-            tmpl with areas,,,,Standard,,,,true,false,1,0mm,0mm,0mm,0mm,,,
-            tmpl with areas,,,,Standard,,Footer,,false,false,2,0mm,0mm,0mm,0mm,,,
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            tmpl with areas,,,,Standard,,Address Content,,false,false,,,0,0mm,0mm,0mm,0mm,,,
+            tmpl with areas,,,,Standard,,,,true,false,,,1,0mm,0mm,0mm,0mm,,,
+            tmpl with areas,,,,Standard,,Footer,,false,false,,,2,0mm,0mm,0mm,0mm,,,
             """.stripIndent()
         Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
     }
@@ -100,8 +101,8 @@ class LayoutExportTest {
         LayoutExport.run(migration, mappingFile)
 
         def expected = """\
-            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
-            tmpl with base,,page with own base,,Standard,\$G1,test flow,,false,false,0,0mm,0mm,0mm,0mm,,,
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            tmpl with base,,page with own base,,Standard,\$G1,test flow,,false,false,,,0,0mm,0mm,0mm,0mm,,,
             """.stripIndent()
         Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
     }
@@ -126,10 +127,10 @@ class LayoutExportTest {
         LayoutExport.run(migration, mappingFile)
 
         def expected = """\
-            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
-            bt-1,Base template 1,page-1,Page 1,Base,,address,,false,false,0,1cm,1cm,190mm,20mm,210mm,297mm,
-            bt-1,Base template 1,page-1,Page 1,Base,,Area 2,Body,true,false,1,1cm,30mm,190mm,50mm,210mm,297mm,
-            bt-1,Base template 1,page-2,Page 2,Base,,Area 1,,false,false,0,0mm,0mm,210mm,99mm,210mm,99mm,
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            bt-1,Base template 1,page-1,Page 1,Base,,address,,false,false,Template,,0,1cm,1cm,190mm,20mm,210mm,297mm,
+            bt-1,Base template 1,page-1,Page 1,Base,,Area 2,Body,true,false,Template,,1,1cm,30mm,190mm,50mm,210mm,297mm,
+            bt-1,Base template 1,page-2,Page 2,Base,,Area 1,,false,false,Template,,0,0mm,0mm,210mm,99mm,210mm,99mm,
             """.stripIndent()
         Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
     }
@@ -157,8 +158,8 @@ class LayoutExportTest {
         LayoutExport.run(migration, mappingFile)
 
         def expected = """\
-            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
-            ,,page with preview,,Standard,,test flow,,false,false,0,0mm,0mm,0mm,0mm,,,docRef: Block One;imageRef: Image One;docRef: Block Two;(+2 more)
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            ,,page with preview,,Standard,,test flow,,false,false,,,0,0mm,0mm,0mm,0mm,,,docRef: Block One;imageRef: Image One;docRef: Block Two;(+2 more)
             """.stripIndent()
         Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
     }
@@ -188,8 +189,8 @@ class LayoutExportTest {
         LayoutExport.run(migration, mappingFile)
 
         def expected = """\
-            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
-            selected tmpl,,selected page,,Standard,,selected flow,,false,false,0,0mm,0mm,0mm,0mm,,,
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            selected tmpl,,selected page,,Standard,,selected flow,,false,false,,,0,0mm,0mm,0mm,0mm,,,
             """.stripIndent()
         Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
     }
@@ -215,8 +216,8 @@ class LayoutExportTest {
         LayoutExport.run(migration, mappingFile)
 
         def expected = """\
-            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
-            bt-1,Base template 1,page-1,Page 1,Base,,address,,false,false,0,1cm,1cm,190mm,20mm,210mm,297mm,
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            bt-1,Base template 1,page-1,Page 1,Base,,address,,false,false,Template,,0,1cm,1cm,190mm,20mm,210mm,297mm,
             """.stripIndent()
         Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
     }
@@ -234,10 +235,10 @@ class LayoutExportTest {
         LayoutExport.run(migration, mappingFile)
 
         def expected = """\
-            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
-            named tmpl,,,,Standard,,flow,Header,false,false,0,0mm,0mm,0mm,0mm,,,
-            named tmpl,,,,Standard,,,,false,false,1,0mm,0mm,0mm,0mm,,,
-            named tmpl,,,,Standard,,,"Body, main",false,false,2,0mm,0mm,0mm,0mm,,,
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            named tmpl,,,,Standard,,flow,Header,false,false,,,0,0mm,0mm,0mm,0mm,,,
+            named tmpl,,,,Standard,,,,false,false,,,1,0mm,0mm,0mm,0mm,,,
+            named tmpl,,,,Standard,,,"Body, main",false,false,,,2,0mm,0mm,0mm,0mm,,,
             """.stripIndent()
         Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
     }
@@ -256,9 +257,9 @@ class LayoutExportTest {
         LayoutExport.run(migration, mappingFile)
 
         def expected = """\
-            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
-            tmpl,,,,Standard,,no position flow,,false,false,0,,,,,,,
-            tmpl,,,,Standard,,positioned flow,,false,false,1,0mm,0mm,0mm,0mm,,,
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            tmpl,,,,Standard,,no position flow,,false,false,,,0,,,,,,,
+            tmpl,,,,Standard,,positioned flow,,false,false,,,1,0mm,0mm,0mm,0mm,,,
             """.stripIndent()
         Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
     }
@@ -284,9 +285,37 @@ class LayoutExportTest {
         LayoutExport.run(migration, mappingFile)
 
         def expected = """\
-            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
-            tmpl,,,,Standard,,dynamic flow,,false,true,0,,,,,,,
-            bt-1,Base template 1,page-1,Page 1,Base,,Body,,false,true,0,,,,,210mm,297mm,
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            tmpl,,,,Standard,,dynamic flow,,false,true,,,0,,,,,,,
+            bt-1,Base template 1,page-1,Page 1,Base,,Body,,false,true,Template,,0,,,,,210mm,297mm,
+            """.stripIndent()
+        Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
+    }
+
+    @Test
+    void exportIncludesContentPlacementAndBaseContentOrder() {
+        Path mappingFile = Paths.get(dir.path, "testProject.csv")
+        when(migration.mappingRepository.getAreaMapping(any())).thenReturn(new MappingItem.Area(null, [:], [:]))
+        def sourceArea = new AreaBuilder().interactiveFlowName("Footer").baseContentOrder(1).build()
+        when((migration.documentObjectRepository as DocumentObjectRepository).list(any())).thenReturn([
+            new DocumentObjectBuilder("tmpl", DocumentObjectType.Template).content([sourceArea]).build(),
+        ])
+        def baseTemplate = new BaseTemplateBuilder("bt-1")
+                .name("Base template 1")
+                .addPage(new BaseTemplateBuilder.Page()
+                        .name("Page 1")
+                        .addArea(new BaseTemplateBuilder.Area("Footer").contentPlacement(ContentPlacement.BaseTemplateLocked))
+                        .addArea(new BaseTemplateBuilder.Area("Body")))
+                .build()
+        when(migration.baseTemplateRepository.listAll()).thenReturn([baseTemplate])
+
+        LayoutExport.run(migration, mappingFile)
+
+        def expected = """\
+            templateId,templateName,pageId,pageName,type,baseTemplateTargetId,interactiveFlowName,areaName,flowToNextPage,dynamicHeight,contentPlacement,baseContentOrder,areaIndex,x,y,width,height,pageWidth,pageHeight,contentPreview (read-only)
+            tmpl,,,,Standard,,Footer,,false,false,,1,0,,,,,,,
+            bt-1,Base template 1,page-1,Page 1,Base,,Footer,,false,false,BaseTemplateLocked,,0,,,,,,,
+            bt-1,Base template 1,page-1,Page 1,Base,,Body,,false,false,Template,,1,,,,,,,
             """.stripIndent()
         Assertions.assertEquals(expected, mappingFile.toFile().text.replaceAll("\\r\\n|\\r", "\n"))
     }

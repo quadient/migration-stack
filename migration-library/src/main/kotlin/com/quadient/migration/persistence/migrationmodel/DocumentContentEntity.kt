@@ -122,6 +122,7 @@ data class AreaEntity(
     val flowToNextPage: Boolean = false,
     val name: String? = null,
     val dynamicHeight: Boolean = false,
+    val baseContentOrder: Int? = null,
 ) : DocumentContentEntity
 
 @Serializable

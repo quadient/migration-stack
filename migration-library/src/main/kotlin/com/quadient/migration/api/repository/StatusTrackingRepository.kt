@@ -95,8 +95,9 @@ class StatusTrackingRepository(projectName: ProjectName) {
         icmPath: IcmPath?,
         output: InspireOutput,
         data: Map<String, String> = emptyMap(),
+        warnings: List<String> = emptyList(),
     ): StatusTracking {
-        return upsert(id, resourceType, Deployed(deploymentId, timestamp, output, icmPath, data))
+        return upsert(id, resourceType, Deployed(deploymentId, timestamp, output, icmPath, data, warnings))
     }
 
     fun upsert(id: String, resourceType: ResourceType, event: StatusEvent): StatusTracking {

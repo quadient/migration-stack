@@ -29,6 +29,7 @@ import com.quadient.migration.service.deploy.utility.RefInheritanceServiceImpl
 import com.quadient.migration.service.deploy.utility.ProgressReporterImpl
 import com.quadient.migration.service.deploy.utility.ResourceType
 import com.quadient.migration.service.deploy.utility.ResultTrackerImpl
+import com.quadient.migration.service.inspirebuilder.BaseTemplateContentResolver
 import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder
 import com.quadient.migration.service.inspirebuilder.InspireBaseTemplateBuilder
 import com.quadient.migration.service.inspirebuilder.InspireVariableStructureBuilder
@@ -38,6 +39,7 @@ import com.quadient.migration.service.ipsclient.OperationResult
 import com.quadient.migration.service.ipsclient.Version
 import com.quadient.migration.service.resolveTargetDir
 import com.quadient.migration.shared.Categorization
+import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.IcmPath
 import com.quadient.migration.shared.toIcmPath
@@ -72,6 +74,7 @@ class EvolveDeployClient(
     ipsService: IpsService,
     storage: Storage,
     variableStructureBuilder: InspireVariableStructureBuilder,
+    baseTemplateContentResolver: BaseTemplateContentResolver,
 ) : InteractiveDeployClient(
     projectConfig,
     resourcePathProvider,
@@ -97,6 +100,7 @@ class EvolveDeployClient(
     ipsService,
     storage,
     variableStructureBuilder,
+    baseTemplateContentResolver,
 ) {
     private companion object {
         val STYLE_DEFINITION_MASTER = "icm://Interactive/StandardPackage/CompanyStyles/StyleDefinition.wfd".toIcmPath()
@@ -421,7 +425,7 @@ class EvolveDeployClient(
         val styleDefinitionPath = findDeployedStyleDefinition()
         val tracker = ResultTrackerImpl(statusTrackingRepository, projectConfig.inspireOutput)
 
-        val baseTemplates = baseTemplateRepository.listAll()
+        val baseTemplates = getAllBaseTemplatesToDeploy()
         logger.info("Found ${baseTemplates.size} base template(s) in the repository.")
 
         for (baseTemplate in baseTemplates) {
@@ -462,6 +466,14 @@ class EvolveDeployClient(
         val targetFolder = baseTemplate.targetFolder?.toIcmPath()
         if (targetFolder?.isAbsolute() == true) {
             return OperationResult.Failure("TargetFolder '$targetFolder' for base template '${baseTemplate.id}' cannot be absolute for Evolve output")
+        }
+
+        val basePlacementFlows = baseTemplateContentResolver.basePlacementFlowNames(baseTemplate)
+        if (basePlacementFlows.isNotEmpty()) {
+            return OperationResult.Failure(
+                "Base template content placement is not supported for Evolve output. Set the content placement of " +
+                    "flow(s) ${basePlacementFlows.joinToString(", ") { "'$it'" }} to ${ContentPlacement.Template}."
+            )
         }
 
         val templateStructure = baseTemplate.toTemplateStructure()

@@ -231,9 +231,34 @@ class MappingEntityTest {
                 flowToNextPage = mutableMapOf(0 to true),
                 areaNames = mutableMapOf(0 to "Header"),
                 dynamicHeight = mutableMapOf(0 to true),
+                baseContentOrder = mutableMapOf(0 to 1),
             )
 
             entity.toDto().toDb().shouldBeEqualTo(entity)
+        }
+
+        @Test
+        fun `maps base content order, clears it when mapped to null and keeps it for areas missing from the mapping`() {
+            val mapping = MappingItemEntity.Area(
+                name = null,
+                areas = mutableMapOf(),
+                baseContentOrder = mutableMapOf(0 to 2, 1 to null),
+            )
+            val block = DocumentObjectBuilder("doc1", Block)
+                .area { }
+                .area { baseContentOrder(1) }
+                .area { baseContentOrder(3) }
+                .build()
+
+            val result = mapping.apply(block)
+
+            result.content.shouldBeEqualTo(
+                listOf(
+                    AreaBuilder().baseContentOrder(2).build(),
+                    AreaBuilder().build(),
+                    AreaBuilder().baseContentOrder(3).build(),
+                )
+            )
         }
 
         @Test
@@ -248,6 +273,7 @@ class MappingEntityTest {
 
             entity.areaNames.shouldBeEqualTo(mutableMapOf())
             entity.dynamicHeight.shouldBeEqualTo(mutableMapOf())
+            entity.baseContentOrder.shouldBeEqualTo(mutableMapOf())
             entity.areas.shouldBeEqualTo(mutableMapOf(0 to "flow"))
         }
     }

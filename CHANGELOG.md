@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Added
 
+- Support for deploying content into base template areas via content placement (Interactive only), including layout
+  mapping HTML support
+- Deployment report includes base templates, deployment warnings and the deploy task handling each item
 - Display rule mapping now support skip
 
 ### Changed

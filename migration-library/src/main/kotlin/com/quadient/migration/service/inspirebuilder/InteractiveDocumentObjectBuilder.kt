@@ -1,7 +1,9 @@
 package com.quadient.migration.service.inspirebuilder
 
+import com.quadient.migration.api.InspireOutput
 import com.quadient.migration.api.ProjectConfig
 import com.quadient.migration.api.dto.migrationmodel.Area
+import com.quadient.migration.api.dto.migrationmodel.BaseTemplateRef
 import com.quadient.migration.api.dto.migrationmodel.DisplayRuleRef
 import com.quadient.migration.api.dto.migrationmodel.DocumentContent
 import com.quadient.migration.api.dto.migrationmodel.DocumentObject
@@ -41,6 +43,7 @@ class InteractiveDocumentObjectBuilder(
     icmDataCache: IcmDataCache,
     baseTemplateRepository: BaseTemplateRepository,
     displayRuleBuilder: InspireDisplayRuleBuilder,
+    private val baseTemplateContentResolver: BaseTemplateContentResolver,
 ) : InspireDocumentObjectBuilder(
     documentObjectRepository,
     textStyleRepository,
@@ -98,6 +101,7 @@ class InteractiveDocumentObjectBuilder(
         val baseTemplatePath = resourcePathProvider.getBaseTemplateFullPath(documentObject.baseTemplate, baseTemplateRepository::findOrFail)
         val currentBaseTemplateData = icmDataCache.getOrLoadBaseTemplateData(baseTemplatePath)
             ?: error("Unable to deploy document object ${documentObject.id}. Base template '$baseTemplatePath' could not be loaded or does not exist. Check the detailed logs above.")
+        val baseFlowNames = basePlacementFlowNames(documentObject)
 
         val languages = collectLanguages(documentObject)
         val variableStructure = variableStructureBuilder.initVariableStructure(layout, documentObject.variableStructureRef?.id)
@@ -126,8 +130,10 @@ class InteractiveDocumentObjectBuilder(
                             DocumentObjectType.Page if referencedModel.internal == true -> {
                                 for (pageContentPart in referencedModel.content.paragraphIfEmpty()) {
                                     mapContentItemToInteractiveFlow(
+                                        documentObject,
                                         pageContentPart,
                                         currentBaseTemplateData,
+                                        baseFlowNames,
                                         interactiveFlowsWithContent,
                                     )
                                 }
@@ -157,7 +163,9 @@ class InteractiveDocumentObjectBuilder(
                             }
                         }
                     } else {
-                        mapContentItemToInteractiveFlow(documentContentPart, currentBaseTemplateData, interactiveFlowsWithContent)
+                        mapContentItemToInteractiveFlow(
+                            documentObject, documentContentPart, currentBaseTemplateData, baseFlowNames, interactiveFlowsWithContent,
+                        )
                     }
                 }
             }
@@ -241,13 +249,29 @@ class InteractiveDocumentObjectBuilder(
     override fun resolveTableStyleName(name: String): String =
         icmDataCache.styleDefinitionData?.tableStyleDisplayNamesToName?.get(name) ?: name
 
+    private fun basePlacementFlowNames(documentObject: DocumentObject): Set<String> {
+        val ref = documentObject.baseTemplate as? BaseTemplateRef ?: return emptySet()
+        return baseTemplateContentResolver.basePlacementFlowNames(baseTemplateRepository.findOrFail(ref.id))
+    }
+
     private fun mapContentItemToInteractiveFlow(
+        documentObject: DocumentObject,
         contentItem: DocumentContent,
         baseTemplateData: IcmDataCache.BaseTemplateData,
+        baseFlowNames: Set<String>,
         interactiveFlowsWithContent: MutableMap<String, MutableList<DocumentContent>>,
     ) {
         if (contentItem is Area && !contentItem.interactiveFlowName.isNullOrBlank()) {
             val flowName = contentItem.interactiveFlowName!!
+            // before the flow lookup: a locked base area is not an interactive flow
+            if (flowName in baseFlowNames) {
+                if (output == InspireOutput.Evolve) {
+                    error("Area content of '${documentObject.nameOrId()}' targets flow '$flowName', whose content placement " +
+                        "is in the base template. Base template content placement is not supported for Evolve output.")
+                }
+                logger.debug("Skipping area content of '${documentObject.nameOrId()}' in flow '$flowName', the base template holds its content.")
+                return
+            }
             val interactiveFlowId = if (flowName.startsWith("Def.")) {
                 flowName
             } else {

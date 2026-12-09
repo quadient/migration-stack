@@ -3,6 +3,7 @@ package com.quadient.migration.service.deploy
 import com.quadient.migration.api.ProjectConfig
 import com.quadient.migration.api.InspireOutput
 import com.quadient.migration.api.repository.StatusTrackingRepository
+import com.quadient.migration.api.dto.migrationmodel.BaseTemplate
 import com.quadient.migration.api.dto.migrationmodel.DocumentObject
 import com.quadient.migration.api.dto.migrationmodel.Attachment
 import com.quadient.migration.api.dto.migrationmodel.AttachmentRef
@@ -15,6 +16,8 @@ import com.quadient.migration.api.dto.migrationmodel.DocumentObjectRef
 import com.quadient.migration.api.dto.migrationmodel.Image
 import com.quadient.migration.api.dto.migrationmodel.ImageRef
 import com.quadient.migration.api.dto.migrationmodel.ParagraphStyleRef
+import com.quadient.migration.api.dto.migrationmodel.Ref
+import com.quadient.migration.api.dto.migrationmodel.RefValidatable
 import com.quadient.migration.api.dto.migrationmodel.TextStyleRef
 import com.quadient.migration.api.dto.migrationmodel.VariableRef
 import com.quadient.migration.api.dto.migrationmodel.VariableStructure
@@ -44,6 +47,7 @@ import com.quadient.migration.service.deploy.utility.DeployOrderImpl
 import com.quadient.migration.service.deploy.utility.RefInheritanceServiceImpl
 import com.quadient.migration.service.deploy.utility.ProgressReporterImpl
 import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder
+import com.quadient.migration.service.inspirebuilder.BaseTemplateContentResolver
 import com.quadient.migration.service.inspirebuilder.InspireBaseTemplateBuilder
 import com.quadient.migration.service.inspirebuilder.InspireVariableStructureBuilder
 import com.quadient.migration.service.ipsclient.IpsService
@@ -98,6 +102,7 @@ open class InteractiveDeployClient(
     ipsService: IpsService,
     storage: Storage,
     private val inspireVariableStructureBuilder: InspireVariableStructureBuilder,
+    protected val baseTemplateContentResolver: BaseTemplateContentResolver,
 ) : DeployClient(
     projectConfig,
     metadataValidator,
@@ -289,7 +294,7 @@ open class InteractiveDeployClient(
     override fun deployBaseTemplates(): DeploymentResult {
         val tracker = ResultTrackerImpl(statusTrackingRepository, projectConfig.inspireOutput)
 
-        val baseTemplates = baseTemplateRepository.listAll()
+        val baseTemplates = getAllBaseTemplatesToDeploy()
         logger.info("Found ${baseTemplates.size} base template(s) in the repository.")
 
         for (baseTemplate in baseTemplates) {
@@ -307,16 +312,43 @@ open class InteractiveDeployClient(
                 continue
             }
 
-            val wfdXml = baseTemplateBuilder.buildBaseTemplate(baseTemplate)
+            val contents = baseTemplateContentResolver.resolve(baseTemplate)
+            val warnings = contents.flatMap { it.warnings }
+            warnings.forEach { logger.warn(it) }
+
+            val wfdXml = try {
+                baseTemplateBuilder.buildBaseTemplate(baseTemplate, contents)
+            } catch (e: Exception) {
+                val message = "Failed to build base template '${baseTemplate.nameOrId()}': ${e.message}"
+                logger.error(message)
+                tracker.errorBaseTemplate(baseTemplate.id, targetPath, message)
+                continue
+            }
+
+            val contentRefs = listOf(
+                ContentRefs(
+                    baseTemplate.id,
+                    contents.flatMap { it.content }.flatMap { (it as? RefValidatable)?.collectRefs().orEmpty() },
+                    BaseTemplateRef(baseTemplate.id),
+                    baseTemplate.variableStructureRef,
+                )
+            )
+            deployImagesAndAttachments(contentRefs, tracker, ::uploadImage, ::uploadAttachment)
+            deployDisplayRules(contentRefs, tracker, ::uploadDisplayRule)
 
             when (val result = ipsService.xml2wfd(wfdXml, targetPath)) {
                 is OperationResult.Success -> {
                     logger.debug("Deployment of base template '${baseTemplate.nameOrId()}' to $targetPath is successful.")
-                    tracker.deployedBaseTemplate(baseTemplate.id, targetPath)
+                    tracker.deployedBaseTemplate(baseTemplate.id, targetPath, warnings)
+
+                    deployDocumentObjectsInternal(
+                        externalDependencies(contentRefs), tracker,
+                        ::uploadDocumentObject, ::uploadImage, ::uploadAttachment, ::uploadDisplayRule,
+                    )
                 }
 
                 is OperationResult.Failure -> {
-                    val message = "Failed to deploy base template '${baseTemplate.nameOrId()}' to $targetPath."
+                    val message = "Failed to deploy base template '${baseTemplate.nameOrId()}' to $targetPath: ${result.message}"
                     logger.error(message)
                     tracker.errorBaseTemplate(baseTemplate.id, targetPath, message)
                 }
@@ -327,6 +359,8 @@ open class InteractiveDeployClient(
 
         return tracker.deploymentResult
     }
+
+    override fun getAllBaseTemplatesToDeploy(): List<BaseTemplate> = baseTemplateRepository.listAll()
 
     override fun getAllDocumentObjectsToDeploy(): List<DocumentObject> {
         return documentObjectRepository.list(
@@ -373,16 +407,16 @@ open class InteractiveDeployClient(
     }
 
     private fun deployDisplayRules(
-        documentObjects: List<DocumentObject>,
+        contents: List<ContentRefs>,
         tracker: ResultTracker,
         deployDisplayRule: (DisplayRule, IcmPath, ByteArray) -> OperationResult,
     ) {
-        val enrichedRules = documentObjects
+        val enrichedRules = contents
             .flatMap {
                 try {
-                    it.getAllExternalDisplayRules()
+                    collectExternalDisplayRules(it.refs, it.baseTemplate, it.variableStructureRef)
                 } catch (e: IllegalStateException) {
-                    tracker.deploymentResult.errors.add(DeploymentError(it.id, e.message ?: ""))
+                    tracker.deploymentResult.errors.add(DeploymentError(it.ownerId, e.message ?: ""))
                     emptyList()
                 }
             }
@@ -470,8 +504,9 @@ open class InteractiveDeployClient(
         uploadAttachment: (Attachment, IcmPath, ByteArray) -> OperationResult,
         uploadDisplayRule: (DisplayRule, IcmPath, ByteArray) -> OperationResult,
     ): DeploymentResult {
-        deployImagesAndAttachments(documentObjects, tracker, uploadImage, uploadAttachment)
-        deployDisplayRules(documentObjects, tracker, uploadDisplayRule)
+        val contents = documentObjects.map { it.toContentRefs() }
+        deployImagesAndAttachments(contents, tracker, uploadImage, uploadAttachment)
+        deployDisplayRules(contents, tracker, uploadDisplayRule)
 
         for (it in documentObjects) {
             val targetPath = resourcePathProvider.getDocumentObjectPath(it)
@@ -607,15 +642,14 @@ open class InteractiveDeployClient(
         }
     }
 
-    private fun DocumentObject.getAllExternalDisplayRules(
-        inheritedBaseTemplate: BaseTemplateLocation? = null,
-        inheritedVariableStructureRef: VariableStructureRef? = null,
+    private fun collectExternalDisplayRules(
+        refs: Collection<Ref>,
+        baseTemplate: BaseTemplateLocation?,
+        variableStructureRef: VariableStructureRef?,
     ): List<EnrichedDisplayRule> {
         val resources = mutableListOf<EnrichedDisplayRule>()
-        val effectiveBaseTemplate = this.baseTemplate ?: inheritedBaseTemplate
-        val effectiveVariableStructureRef = this.variableStructureRef ?: inheritedVariableStructureRef
 
-        this.collectRefs().forEach {
+        refs.forEach {
             when (it) {
                 is DisplayRuleRef -> {
                     val model = displayRuleRepository.find(it.id)
@@ -623,14 +657,20 @@ open class InteractiveDeployClient(
 
                     val resolvedModel = model.resolveTarget(displayRuleRepository::findOrFail)
                     if (!resolvedModel.internal && !resolvedModel.skip.skipped) {
-                        resources.add(EnrichedDisplayRule(model, effectiveBaseTemplate, effectiveVariableStructureRef))
+                        resources.add(EnrichedDisplayRule(model, baseTemplate, variableStructureRef))
                     }
                 }
                 is DocumentObjectRef -> {
                     val model = documentObjectRepository.find(it.id)
                         ?: error("Unable to collect resource references because inner document object '${it.id}' was not found.")
 
-                    resources.addAll(model.getAllExternalDisplayRules(effectiveBaseTemplate, effectiveVariableStructureRef))
+                    resources.addAll(
+                        collectExternalDisplayRules(
+                            model.collectRefs(),
+                            model.baseTemplate ?: baseTemplate,
+                            model.variableStructureRef ?: variableStructureRef,
+                        )
+                    )
                 }
                 is ParagraphStyleRef, is AttachmentRef, is ImageRef, is TextStyleRef, is VariableRef, is VariableStructureRef, is BaseTemplateRef -> {}
             }

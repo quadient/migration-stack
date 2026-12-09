@@ -5,13 +5,18 @@ import com.quadient.migration.api.dto.migrationmodel.DocumentObject
 import com.quadient.migration.api.dto.migrationmodel.DocumentObjectRef
 import com.quadient.migration.api.dto.migrationmodel.EmailOptions
 import com.quadient.migration.api.dto.migrationmodel.SmsOptions
+import com.quadient.migration.api.dto.migrationmodel.VariableStructure
 import com.quadient.migration.api.repository.BaseTemplateRepository
 import com.quadient.migration.api.repository.DocumentObjectRepository
+import com.quadient.migration.api.repository.ParagraphStyleRepository
+import com.quadient.migration.api.repository.TextStyleRepository
 import com.quadient.migration.service.IcmDataCache
 import com.quadient.migration.service.ResourcePathProvider
 import com.quadient.migration.service.deploy.utility.RefInheritanceServiceImpl
+import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.IcmPath
+import com.quadient.migration.shared.requireUniqueInteractiveFlowNames
 import com.quadient.migration.tools.logger
 import com.quadient.wfdxml.WfdXmlBuilder
 import com.quadient.wfdxml.api.layoutnodes.Flow
@@ -27,6 +32,9 @@ class InspireBaseTemplateBuilder(
     private val documentObjectRepository: DocumentObjectRepository,
     private val variableStructureBuilder: InspireVariableStructureBuilder,
     private val refInheritanceService: RefInheritanceServiceImpl,
+    private val documentObjectBuilder: InspireDocumentObjectBuilder,
+    private val textStyleRepository: TextStyleRepository,
+    private val paragraphStyleRepository: ParagraphStyleRepository,
 ) {
     private val logger by logger()
 
@@ -39,8 +47,9 @@ class InspireBaseTemplateBuilder(
         }
     }
 
-    fun buildBaseTemplate(baseTemplate: BaseTemplate): String {
+    fun buildBaseTemplate(baseTemplate: BaseTemplate, contents: List<BaseAreaContent> = emptyList()): String {
         logger.debug("Starting to build base template '${baseTemplate.nameOrId()}'.")
+        baseTemplate.pages.requireUniqueInteractiveFlowNames(baseTemplate.nameOrId())
 
         val builder = WfdXmlBuilder()
         val layout = builder.addLayout()
@@ -56,6 +65,10 @@ class InspireBaseTemplateBuilder(
 
         resolveDefaultFont(layout, icmDataCache)
 
+        val variableStructure = lazy { variableStructureBuilder.initVariableStructure(layout, variableStructureId) }
+        val contentByFlowName = contents.associateBy { it.flowName }
+        val languages = documentObjectBuilder.collectLanguages(contents.flatMap { it.content })
+
         var mainFlow: Flow? = null
         var mainFlowSize = -1.0
 
@@ -66,14 +79,33 @@ class InspireBaseTemplateBuilder(
             page.pageHeight?.let { wfdPage.setHeight(it.toMeters()) }
 
             page.areas.forEach { area ->
+                val areaContent = contentByFlowName[area.interactiveFlowName]
+                val areaName = area.name?.takeIf { it.isNotBlank() } ?: "${area.interactiveFlowName}Area"
+                val singleImage = areaContent?.takeIf { area.contentPlacement == ContentPlacement.BaseTemplateLocked }
+                    ?.let { documentObjectBuilder.findSingleImage(it.content) }
+                if (singleImage != null) {
+                    documentObjectBuilder.buildImageArea(layout, wfdPage, singleImage, area.position, areaName)
+                    return@forEach
+                }
+
                 val flow = layout.addFlow()
                     .setName(area.interactiveFlowName)
                     .setType(Flow.Type.SIMPLE)
                     .setSectionFlow(true)
                     .setWebEditingType(SECTION)
-                layout.pages.addInteractiveFlow(flow, Pages.InteractiveFlowType.NORMAL)
+                if (area.contentPlacement != ContentPlacement.BaseTemplateLocked) {
+                    layout.pages.addInteractiveFlow(flow, Pages.InteractiveFlowType.NORMAL)
+                }
 
-                val areaName = area.name?.takeIf { it.isNotBlank() } ?: "${area.interactiveFlowName}Area"
+                if (area.contentPlacement.isBaseTemplate && areaContent != null) {
+                    val contentFlows = documentObjectBuilder.buildDocumentContentAsFlows(
+                        layout, variableStructure.value, areaContent.content,
+                        "${baseTemplate.nameOrId()}_${area.interactiveFlowName}", languages,
+                    )
+                    val text = flow.addParagraph().addText()
+                    contentFlows.forEach { text.appendFlow(it) }
+                }
+
                 val flowArea = wfdPage.addFlowArea().setName(areaName).setFlow(flow)
                     .setFlowToNextPage(area.flowToNextPage)
                     .setDynamicHeight(area.dynamicHeight)
@@ -85,16 +117,24 @@ class InspireBaseTemplateBuilder(
                     areaSize = it.width.toMeters() * it.height.toMeters()
                 }
 
-                if (pageIndex == 0 && areaSize > mainFlowSize) {
+                if (pageIndex == 0 && !area.contentPlacement.isBaseTemplate && areaSize > mainFlowSize) {
                     mainFlow = flow
                     mainFlowSize = areaSize
                 }
             }
         }
 
-        mainFlow?.let { layout.pages.setMainFlow(it) }
+        if (contents.isNotEmpty()) {
+            documentObjectBuilder.buildTextStyles(layout, textStyleRepository.listAll().filter { it.targetId == null })
+            documentObjectBuilder.buildParagraphStyles(layout, paragraphStyleRepository.listAll().filter { it.targetId == null })
+        }
 
-        enrichFromDocumentObjects(channelModels, variableStructureId, layout)
+        mainFlow?.let { layout.pages.setMainFlow(it) }
+        if (mainFlow == null && baseTemplate.pages.firstOrNull()?.areas.orEmpty().any { it.contentPlacement.isBaseTemplate }) {
+            logger.warn("Base template '${baseTemplate.nameOrId()}' has no main flow: all areas of its first page have their content placement in the base template.")
+        }
+
+        enrichFromDocumentObjects(channelModels, variableStructure, layout)
 
         val baseTemplateXml = builder.build()
         return enrichLayoutWithSourceBaseTemplate(icmDataCache, baseTemplateXml, resourcePathProvider.getSourceBaseTemplatePath())
@@ -155,12 +195,10 @@ class InspireBaseTemplateBuilder(
     }
 
     private fun enrichFromDocumentObjects(
-        channelModels: BaseTemplateChannelModels, variableStructureId: String?, layout: Layout,
+        channelModels: BaseTemplateChannelModels, variableStructure: Lazy<VariableStructure>, layout: Layout,
     ) {
         val (emailModel, smsModel) = channelModels
         if (emailModel == null && smsModel == null) return
-
-        val variableStructure = variableStructureBuilder.initVariableStructure(layout, variableStructureId)
 
         if (smsModel != null) {
             val smsFlow = layout.addFlow().setSectionFlow(true).setWebEditingType(SECTION)
@@ -168,7 +206,7 @@ class InspireBaseTemplateBuilder(
             layout.pages.addInteractiveFlow(smsFlow, Pages.InteractiveFlowType.NORMAL)
             layout.addSmsRoot().setContent(smsFlow)
             variableStructureBuilder.addSmsNumberToPages(
-                layout, smsModel.options as? SmsOptions, variableStructure
+                layout, smsModel.options as? SmsOptions, variableStructure.value
             )
         }
 
@@ -180,7 +218,7 @@ class InspireBaseTemplateBuilder(
             layout.addEmailComponentPlaceHolder().setId("Def.EmailsBody").setType(EmailComponentPlaceHolder.Type.BODY)
                 .setContent(emailBodyRootFlow)
             variableStructureBuilder.addEmailMetadataToPages(
-                layout, emailModel.options as? EmailOptions, variableStructure
+                layout, emailModel.options as? EmailOptions, variableStructure.value
             )
         }
     }
