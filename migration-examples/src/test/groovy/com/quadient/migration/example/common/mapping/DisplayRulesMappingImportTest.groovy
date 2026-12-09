@@ -9,6 +9,7 @@ import com.quadient.migration.api.dto.migrationmodel.builder.DisplayRuleBuilder
 import com.quadient.migration.data.Active
 import com.quadient.migration.example.Utils
 import com.quadient.migration.service.deploy.utility.ResourceType
+import com.quadient.migration.shared.SkipOptions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -43,8 +44,8 @@ class DisplayRulesMappingImportTest {
         DisplayRulesImport.run(migration, mappingFile.toFile())
 
         verify(migration.mappingRepository, times(1)).upsertBatch([
-            "unchanged" : new MappingItem.DisplayRule(null, null, null, null, null, true),
-            "overridden": new MappingItem.DisplayRule("someName", "overriddenFolder", "overriddenId", new LiteralBaseTemplatePath("overriddenTemplate"), "overriddenVarStruct", false)
+            "unchanged" : new MappingItem.DisplayRule(null, null, null, null, null, true, new SkipOptions(false, null, null)),
+            "overridden": new MappingItem.DisplayRule("someName", "overriddenFolder", "overriddenId", new LiteralBaseTemplatePath("overriddenTemplate"), "overriddenVarStruct", false, new SkipOptions(false, null, null))
         ])
         verify(migration.mappingRepository, times(1)).applyAllDisplayRuleMappings()
     }
@@ -67,8 +68,41 @@ class DisplayRulesMappingImportTest {
         DisplayRulesImport.run(migration, mappingFile.toFile())
 
         verify(migration.mappingRepository, times(1)).upsertBatch([
-            "atPrefixed"    : new MappingItem.DisplayRule(null, null, null, new BaseTemplateRef("someBaseTemplateId"), null, true),
-            "dollarPrefixed": new MappingItem.DisplayRule(null, null, null, new BaseTemplateRef("anotherBaseTemplateId"), null, true)
+            "atPrefixed"    : new MappingItem.DisplayRule(null, null, null, new BaseTemplateRef("someBaseTemplateId"), null, true, new SkipOptions(false, null, null)),
+            "dollarPrefixed": new MappingItem.DisplayRule(null, null, null, new BaseTemplateRef("anotherBaseTemplateId"), null, true, new SkipOptions(false, null, null))
+        ])
+        verify(migration.mappingRepository, times(1)).applyAllDisplayRuleMappings()
+    }
+
+    @Test
+    void overridesSkipOptions() {
+        def migration = Utils.mockMigration()
+        Path mappingFile = Paths.get(dir.path, "testProject.csv")
+        def input = """\
+            id,name,internal,baseTemplate,targetFolder,targetId,variableStructureRef,status,skip,skipPlaceholder,skipReason,originalName (read-only),originLocations (read-only)
+            notSkipped,,true,,,,,Active,false,,,,[]
+            skippedWithPlaceholder,,true,,,,,Active,true,placeholder,reason,,[]
+            skippedWithoutPlaceholder,,true,,,,,Active,true,,reason,,[]
+            unskipped,,true,,,,,Active,false,,,,[]
+            """.stripIndent()
+        mappingFile.toFile().write(input)
+        givenExistingDisplayRule(migration, "unskipped", null, true, null, null, null, null)
+        when(migration.mappingRepository.getDisplayRuleMapping("unskipped"))
+            .thenReturn(new MappingItem.DisplayRule(null, null, null, null, null, true, new SkipOptions(true, "placeholder", "reason")))
+        givenExistingDisplayRule(migration, "notSkipped", null, true, null, null, null, null)
+        givenExistingDisplayRuleMapping(migration, "notSkipped", null, null, null, null, null, null)
+        givenExistingDisplayRule(migration, "skippedWithPlaceholder", null, true, null, null, null, null)
+        givenExistingDisplayRuleMapping(migration, "skippedWithPlaceholder", null, null, null, null, null, null)
+        givenExistingDisplayRule(migration, "skippedWithoutPlaceholder", null, true, null, null, null, null)
+        givenExistingDisplayRuleMapping(migration, "skippedWithoutPlaceholder", null, null, null, null, null, null)
+
+        DisplayRulesImport.run(migration, mappingFile.toFile())
+
+        verify(migration.mappingRepository, times(1)).upsertBatch([
+            "notSkipped"               : new MappingItem.DisplayRule(null, null, null, null, null, true, new SkipOptions(false, null, null)),
+            "skippedWithPlaceholder"   : new MappingItem.DisplayRule(null, null, null, null, null, true, new SkipOptions(true, "placeholder", "reason")),
+            "skippedWithoutPlaceholder": new MappingItem.DisplayRule(null, null, null, null, null, true, new SkipOptions(true, null, "reason")),
+            "unskipped"                : new MappingItem.DisplayRule(null, null, null, null, null, true, new SkipOptions(false, null, null))
         ])
         verify(migration.mappingRepository, times(1)).applyAllDisplayRuleMappings()
     }
@@ -117,7 +151,7 @@ class DisplayRulesMappingImportTest {
         DisplayRulesImport.run(migration, mappingFile.toFile())
 
         verify(migration.mappingRepository, times(1)).upsertBatch([
-            "rule1": new MappingItem.DisplayRule("myName", "myFolder", "myId", new LiteralBaseTemplatePath("myTemplate"), "myVarStruct", false)
+            "rule1": new MappingItem.DisplayRule("myName", "myFolder", "myId", new LiteralBaseTemplatePath("myTemplate"), "myVarStruct", false, new SkipOptions(false, null, null))
         ])
         verify(migration.mappingRepository, times(1)).applyAllDisplayRuleMappings()
     }
@@ -150,6 +184,6 @@ class DisplayRulesMappingImportTest {
                                                 String variableStructureRef) {
         def baseTemplateLocation = baseTemplate ? new LiteralBaseTemplatePath(baseTemplate) : null
         when(mig.mappingRepository.getDisplayRuleMapping(id))
-                .thenReturn(new MappingItem.DisplayRule(name, targetFolder, targetId, baseTemplateLocation, variableStructureRef, internal))
+                .thenReturn(new MappingItem.DisplayRule(name, targetFolder, targetId, baseTemplateLocation, variableStructureRef, internal, null))
     }
 }

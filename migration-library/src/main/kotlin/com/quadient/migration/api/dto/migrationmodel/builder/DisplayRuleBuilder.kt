@@ -12,6 +12,7 @@ import com.quadient.migration.api.dto.migrationmodel.builder.components.HasSubje
 import com.quadient.migration.api.dto.migrationmodel.builder.components.HasTargetFolder
 import com.quadient.migration.api.dto.migrationmodel.builder.components.HasVariableStructureRef
 import com.quadient.migration.api.dto.migrationmodel.BaseTemplateLocation
+import com.quadient.migration.api.dto.migrationmodel.builder.components.HasSkip
 import com.quadient.migration.shared.BinOp
 import com.quadient.migration.shared.Binary
 import com.quadient.migration.shared.BinaryOrGroup
@@ -22,6 +23,7 @@ import com.quadient.migration.shared.Literal
 import com.quadient.migration.shared.LiteralDataType
 import com.quadient.migration.shared.LiteralOrFunctionCall
 import com.quadient.migration.shared.MetadataEntry
+import com.quadient.migration.shared.SkipOptions
 
 class DisplayRuleBuilder(id: String) : DtoBuilderBase<DisplayRule, DisplayRuleBuilder>(id),
     HasInternal<DisplayRuleBuilder>,
@@ -30,7 +32,8 @@ class DisplayRuleBuilder(id: String) : DtoBuilderBase<DisplayRule, DisplayRuleBu
     HasVariableStructureRef<DisplayRuleBuilder>,
     HasMetadata<DisplayRuleBuilder>,
     HasCategorization<DisplayRuleBuilder>,
-    HasBaseTemplate<DisplayRuleBuilder>
+    HasBaseTemplate<DisplayRuleBuilder>,
+    HasSkip<DisplayRuleBuilder>
 {
     override var subject: String? = null
     override var internal = true
@@ -38,6 +41,9 @@ class DisplayRuleBuilder(id: String) : DtoBuilderBase<DisplayRule, DisplayRuleBu
     override var variableStructureRef: VariableStructureRef? = null
     override var baseTemplate: BaseTemplateLocation? = null
     override var targetFolder: String? = null
+    override var skip = false
+    override var placeholder: String? = null
+    override var reason: String? = null
     var definition: DisplayRuleDefinition? = null
     var targetId: String? = null
 
@@ -116,6 +122,7 @@ class DisplayRuleBuilder(id: String) : DtoBuilderBase<DisplayRule, DisplayRuleBu
             baseTemplate = baseTemplate,
             targetFolder = targetFolder,
             metadata = metadata,
+            skip = SkipOptions(skipped = skip, placeholder = placeholder, reason = reason)
         )
     }
 }

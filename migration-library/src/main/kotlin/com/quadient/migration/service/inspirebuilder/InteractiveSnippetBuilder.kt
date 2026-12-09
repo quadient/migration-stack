@@ -1,7 +1,5 @@
 package com.quadient.migration.service.inspirebuilder
 
-import com.quadient.migration.api.InspireOutput
-import com.quadient.migration.api.dto.migrationmodel.DisplayRule
 import com.quadient.migration.api.dto.migrationmodel.DocumentObject
 import com.quadient.migration.api.dto.migrationmodel.FirstMatch
 import com.quadient.migration.api.dto.migrationmodel.StringValue
@@ -10,10 +8,7 @@ import com.quadient.migration.api.dto.migrationmodel.VariableStringContent
 import com.quadient.migration.api.dto.migrationmodel.VariableStructure
 import com.quadient.migration.api.repository.DisplayRuleRepository
 import com.quadient.migration.api.repository.VariableRepository
-import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder.ScriptResult
-import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder.ScriptResult.Failure
-import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder.ScriptResult.Success
-import com.quadient.migration.shared.IcmPath
+import com.quadient.migration.tools.logger
 import com.quadient.wfdxml.WfdXmlBuilder
 import com.quadient.wfdxml.api.layoutnodes.Flow
 import com.quadient.wfdxml.api.layoutnodes.data.DataType
@@ -24,9 +19,10 @@ class InteractiveSnippetBuilder(
     private val mainFlowId: String,
     private val variableRepository: VariableRepository,
     private val displayRuleRepository: DisplayRuleRepository,
-    private val interactiveTenant: String,
-    private val getDisplayRulePath: (DisplayRule) -> IcmPath,
+    private val displayRuleBuilder: InspireDisplayRuleBuilder,
 ) {
+    private val logger by logger()
+
     fun buildSnippet(
         documentObject: DocumentObject,
         wfdXmlBuilder: WfdXmlBuilder,
@@ -52,12 +48,12 @@ class InteractiveSnippetBuilder(
             when (it) {
                 is StringValue -> {
                     wasLastItemVariable = false
-                    toScriptStringLiteral(it.value)
+                    toScriptStringLiteral(escapeVffText(it.value))
                 }
 
                 is VariableRef -> {
                     when (val variableScript = variableToScript(it.id, layout, variableStructure)) {
-                        is Success -> {
+                        is ScriptResult.Success -> {
                             if (wasLastItemVariable) {
                                 wasLastItemVariable = true
                                 "'' + '<var name=\"$variableScript\">'"
@@ -67,7 +63,7 @@ class InteractiveSnippetBuilder(
                             }
                         }
 
-                        is Failure -> toScriptStringLiteral("$${variableScript.variableName}$")
+                        is ScriptResult.Failure -> toScriptStringLiteral(escapeVffText("$${variableScript.variableName}$"))
                     }
                 }
             }
@@ -76,13 +72,21 @@ class InteractiveSnippetBuilder(
         return "return ${scriptParts.joinToString(" + ")};"
     }
 
+    // Snippet flows are variable formatted, so their text is parsed as markup
+    private fun escapeVffText(text: String) = text
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("'", "&apos;")
+        .replace("\"", "&quot;")
+
     private fun variableToScript(id: String, layout: Layout?, variableStructure: VariableStructure): ScriptResult {
         val variableModel = variableRepository.findOrFail(id)
         val variablePathData = variableStructure.structure[id]
         val resolvedPath = variablePathData?.path?.resolve(variableStructure, variableRepository::findOrFail)
             ?.takeIf { it.isNotBlank() }
         return if (resolvedPath.isNullOrBlank()) {
-            Failure(variablePathData?.name ?: variableModel.nameOrId())
+            ScriptResult.Failure(variablePathData?.name ?: variableModel.nameOrId())
         } else {
             val variableName = variablePathData.name ?: variableModel.nameOrId()
 
@@ -90,7 +94,7 @@ class InteractiveSnippetBuilder(
                 getOrCreateVariable(layout.data, variableName, variableModel, resolvedPath)
             }
 
-            Success((resolvedPath.split(".") + variableName).filter { it.lowercase() != "data" }
+            ScriptResult.Success((resolvedPath.split(".") + variableName).filter { it.lowercase() != "data" }
                 .joinToString(".") { pathPart ->
                     when (pathPart.lowercase()) {
                         "value" -> "Value"
@@ -117,10 +121,43 @@ class InteractiveSnippetBuilder(
         return this.buildLayoutDelta()
     }
 
+    private data class ResolvedCase(
+        val name: String,
+        val ruleScript: RuleScript,
+        val content: List<VariableStringContent>
+    )
+
     private fun WfdXmlBuilder.buildFirstMatchSnippet(
         documentObject: DocumentObject, layout: Layout, variableStructure: VariableStructure
     ): String {
         val fm = documentObject.content.first() as FirstMatch
+
+        val cases = fm.cases.mapIndexedNotNull { i, case ->
+            if (!case.content.all { it is VariableStringContent }) {
+                error("Invalid content in case ${i + 1} of first match in snippet '${documentObject.nameOrId()}'. All content in first match cases must be variable string content.")
+            }
+
+            val displayRule = displayRuleRepository.findOrFail(case.displayRuleRef.id)
+            val ruleScript = displayRuleBuilder.toScript(displayRule, layout, variableStructure)
+                ?: return@mapIndexedNotNull null
+
+            ResolvedCase(
+                case.name ?: "Case ${i + 1}",
+                ruleScript,
+                case.content.filterIsInstance<VariableStringContent>()
+            )
+        }
+
+        if (cases.isEmpty() && fm.default.isEmpty()) {
+            logger.debug("FirstMatch has no cases with unskipped rules or rules with placeholders and no default content, skipping")
+            val variable = layout.data.addVariable()
+                .setName("Variable for snippet '${documentObject.nameOrId()}'")
+                .setKind(VariableKind.CALCULATED).setDataType(DataType.STRING).setScript("return '';")
+            layout.addFlow().setId(mainFlowId).setType(Flow.Type.OVERFLOWABLE_VARIABLE_FORMATTED).setSectionFlow(false)
+                .setVariable(variable)
+            return buildLayoutDelta()
+        }
+
         val firstMatchFlow = layout
             .addFlow()
             .setId(mainFlowId)
@@ -128,35 +165,17 @@ class InteractiveSnippetBuilder(
             .setSectionFlow(false)
         firstMatchFlow.addParagraph().addText()
 
-        fm.cases.forEachIndexed { i, case ->
-            if (!case.content.all { it is VariableStringContent }) {
-                error("Invalid content in case ${i + 1} of first match in snippet '${documentObject.nameOrId()}'. All content in first match cases must be variable string content.")
-            }
-
-            val displayRule = displayRuleRepository.findOrFail(case.displayRuleRef.id)
-
-            val caseName = case.name ?: "Case ${i + 1}"
-
-            val content = case.content.filterIsInstance<VariableStringContent>()
+        for ((name, ruleScript, content) in cases) {
             val script = variableStringContentToVff(content, layout, variableStructure)
+
             val variable = layout.data.addVariable()
-                .setName("Variable for snippet '${documentObject.nameOrId()}' + case '$caseName'")
+                .setName("Variable for snippet '${documentObject.nameOrId()}' + case '$name'")
                 .setKind(VariableKind.CALCULATED).setDataType(DataType.STRING).setScript(script)
 
             val flow = layout.addFlow().setType(Flow.Type.OVERFLOWABLE_VARIABLE_FORMATTED).setSectionFlow(false)
                 .setVariable(variable)
 
-            firstMatchFlow.addLineForSelectByInlineCondition(
-                displayRule.toScript(
-                    layout,
-                    variableStructure,
-                    variableRepository::findOrFail,
-                    displayRuleRepository::findOrFail,
-                    getDisplayRulePath,
-                    InspireOutput.Interactive,
-                    interactiveTenant
-                ), flow
-            )
+            firstMatchFlow.addLineForSelectByInlineCondition(ruleScript.content, flow)
         }
 
         if (fm.default.isNotEmpty()) {

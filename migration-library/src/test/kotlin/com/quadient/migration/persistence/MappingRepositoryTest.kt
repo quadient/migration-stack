@@ -33,6 +33,8 @@ import io.mockk.verify
 import com.quadient.migration.api.dto.migrationmodel.Area
 import com.quadient.migration.api.dto.migrationmodel.builder.DocumentObjectBuilder
 import com.quadient.migration.shared.DocumentObjectType
+import com.quadient.migration.shared.SkipOptions
+import com.quadient.migration.tools.shouldBeEqualTo
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import kotlin.time.Clock
@@ -134,8 +136,11 @@ class MappingRepositoryTest {
                 baseTemplate = LiteralBaseTemplatePath("template-base"),
                 variableStructureRef = "ref",
                 internal = true,
+                skip = SkipOptions(true, "placeholder", "reason"),
             )
         )
+
+        repo.getDisplayRuleMapping("ruleId").skip.shouldBeEqualTo(SkipOptions(true, "placeholder", "reason"))
 
         repo.applyDisplayRuleMapping("ruleId")
 
@@ -148,7 +153,8 @@ class MappingRepositoryTest {
                         it.targetId?.id == "target-123" &&
                         it.baseTemplate == LiteralBaseTemplatePath("template-base") &&
                         it.internal &&
-                        it.variableStructureRef == VariableStructureRef("ref")
+                        it.variableStructureRef == VariableStructureRef("ref") &&
+                        it.skip == SkipOptions(true, "placeholder", "reason")
                 }
             )
         }

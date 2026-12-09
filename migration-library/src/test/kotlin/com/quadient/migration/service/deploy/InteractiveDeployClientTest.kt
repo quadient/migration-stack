@@ -1283,6 +1283,47 @@ class InteractiveDeployClientTest {
     }
 
     @Test
+    fun `skipped external display rules and rules targeting them are not deployed`() {
+        val skippedRule = DisplayRuleBuilder("skipped")
+            .comparison { value("a").equals().value("b") }
+            .internal(false)
+            .skip("Placeholder")
+            .build()
+            .mock()
+        DisplayRuleBuilder("skippedTarget")
+            .comparison { value("a").equals().value("b") }
+            .internal(false)
+            .skip()
+            .build()
+            .mock()
+        val ruleTargetingSkipped = DisplayRuleBuilder("targetingSkipped")
+            .targetId("skippedTarget")
+            .internal(false)
+            .build()
+            .mock()
+        val block = mockObj(
+            DocumentObjectBuilder("B_1", DocumentObjectType.Block)
+                .paragraph { string("Skipped rule").displayRuleRef(skippedRule.id) }
+                .paragraph { string("Rule targeting skipped rule").displayRuleRef(ruleTargetingSkipped.id) }
+                .build()
+        )
+        val template = mockObj(DocumentObjectBuilder("T_1", DocumentObjectType.Template).documentObjectRef(block.id).build())
+        mockBasicSuccessfulIpsOperations()
+        every { statusTrackingRepository.findLastEventRelevantToOutput(any(), any(), any()) } returns Active()
+        every { statusTrackingRepository.deployed(any(), any<Uuid>(), any(), any(), any(), any(), any()) } returns aDeployedStatus("id")
+        every { documentObjectRepository.list(any<Op<Boolean>>()) } returns listOf(template, block)
+
+        val result = subject().deployDocumentObjects()
+
+        result.errors.shouldBeEmpty()
+        result.deployed.shouldBeEqualTo(listOf(
+            DeploymentInfo("B_1", ResourceType.DocumentObject, "icm://B_1".toIcmPath()),
+            DeploymentInfo("T_1", ResourceType.DocumentObject, "icm://T_1".toIcmPath())
+        ))
+        verify(exactly = 0) { ipsService.tryUpload(any<IcmPath>(), any()) }
+    }
+
+    @Test
     fun `display rule deployment fails gracefully when its base template cannot be resolved`() {
         // given
         val ruleWithMissingBaseTemplate = DisplayRuleBuilder("ruleWithMissingBaseTemplate")

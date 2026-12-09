@@ -34,6 +34,7 @@ class DisplayRuleRepositoryTest {
             .subject("Test Subject")
             .targetId("targetId")
             .variableStructureRef("variableStructure")
+            .skip(placeholder = "placeholder", reason = "reason")
             .build()
 
         repo.upsert(dto)
@@ -59,6 +60,7 @@ class DisplayRuleRepositoryTest {
             .subject("Test Subject")
             .targetId("targetId")
             .variableStructureRef("variableStructure")
+            .skip(placeholder = "placeholder", reason = "reason")
             .build()
 
         val rule2 = DisplayRuleBuilder("rule2")

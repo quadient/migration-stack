@@ -1,6 +1,5 @@
 package com.quadient.migration.service.inspirebuilder
 
-import com.quadient.migration.api.InspireOutput
 import com.quadient.migration.api.ProjectConfig
 import com.quadient.migration.api.dto.migrationmodel.*
 import com.quadient.migration.api.repository.AttachmentRepository
@@ -48,6 +47,7 @@ class DesignerDocumentObjectBuilder(
     projectConfig: ProjectConfig,
     icmDataCache: IcmDataCache,
     baseTemplateRepository: BaseTemplateRepository,
+    displayRuleBuilder: InspireDisplayRuleBuilder,
 ) : InspireDocumentObjectBuilder(
     documentObjectRepository,
     textStyleRepository,
@@ -62,6 +62,7 @@ class DesignerDocumentObjectBuilder(
     projectConfig.inspireOutput,
     icmDataCache,
     baseTemplateRepository,
+    displayRuleBuilder,
 ) {
     private val resolvedStyleDefinitionPath: IcmPath? by lazy {
         val path = resourcePathProvider.getStyleDefinitionPath()
@@ -182,40 +183,28 @@ class DesignerDocumentObjectBuilder(
     override fun wrapSuccessFlowInConditionFlow(
         layout: Layout, variableStructure: VariableStructure, rule: DisplayRule, successFlow: Flow,
     ): Flow {
-        return layout.addFlow().setType(Flow.Type.SELECT_BY_INLINE_CONDITION).addLineForSelectByInlineCondition(
-            rule.toScript(
-                layout,
-                variableStructure,
-                variableRepository::findOrFail,
-                displayRuleRepository::findOrFail,
-                resourcePathProvider::getDisplayRulePath,
-                InspireOutput.Designer,
-                projectConfig.interactiveTenant,
-            ),
+        val ruleScript = displayRuleBuilder.toScript(rule, layout, variableStructure)
+        return if (ruleScript == null) {
             successFlow
-        )
+        } else {
+            layout.addFlow().setType(Flow.Type.SELECT_BY_INLINE_CONDITION).addLineForSelectByInlineCondition(
+                ruleScript.content,
+                successFlow
+            )
+        }
     }
 
     override fun buildConditionRow(
         layout: Layout,
-        variableStructure: VariableStructure,
-        rule: DisplayRule,
+        ruleScript: RuleScript,
+        rowSetName: String,
         innerRowSet: GeneralRowSet?,
     ): GeneralRowSet {
         val successRow = innerRowSet ?: layout.addRowSet().setType(RowSet.Type.SINGLE_ROW)
-        return layout.addRowSet().setType(RowSet.Type.SELECT_BY_INLINE_CONDITION)
-            .addLineForSelectByInlineCondition(
-                rule.toScript(
-                    layout,
-                    variableStructure,
-                    variableRepository::findOrFail,
-                    displayRuleRepository::findOrFail,
-                    resourcePathProvider::getDisplayRulePath,
-                    InspireOutput.Designer,
-                    projectConfig.interactiveTenant,
-                ),
-                successRow
-            )
+        return layout
+            .addRowSet()
+            .setType(RowSet.Type.SELECT_BY_INLINE_CONDITION)
+            .addLineForSelectByInlineCondition(ruleScript.content, successRow)
     }
 
     override fun buildDocumentObjectRef(

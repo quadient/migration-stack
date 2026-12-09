@@ -4,6 +4,7 @@ import com.quadient.migration.api.dto.migrationmodel.Area
 import com.quadient.migration.api.dto.migrationmodel.StringValue
 import com.quadient.migration.api.dto.migrationmodel.Table as TableModel
 import com.quadient.migration.api.dto.migrationmodel.VariableStructureRef
+import com.quadient.migration.api.dto.migrationmodel.builder.DisplayRuleBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.DocumentObjectBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.ParagraphStyleBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.TableBuilder
@@ -30,6 +31,8 @@ import com.quadient.migration.tools.aParagraph
 import com.quadient.migration.tools.aText
 import com.quadient.migration.tools.aVariable
 import com.quadient.migration.tools.shouldBeEqualTo
+import com.quadient.migration.tools.shouldBeNull
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -595,5 +598,54 @@ class MappingEntityTest {
             errors.size.shouldBeEqualTo(1)
             errors[0].shouldBeEqualTo("Table mapping for 'doc1' at [table:1]: fingerprint mismatch. Stored: 'wrong-fingerprint', current: '0cols|0rows'. Content may have changed since last export. Skipping.")
         }
+    }
+
+    @Test
+    fun `display rule mapping without skip resets skip to default`() {
+        val mapping = MappingItemEntity.DisplayRule(
+            name = null,
+            targetFolder = null,
+            targetId = null,
+            baseTemplate = null,
+            variableStructureRef = null,
+            internal = null,
+            skip = null,
+        )
+        val rule = DisplayRuleBuilder("rule1").skip(placeholder = "ph", reason = "reason").build()
+
+        val result = mapping.apply(rule)
+
+        result.skip.shouldBeEqualTo(SkipOptions(false, null, null))
+    }
+
+    @Test
+    fun `display rule mapping applies skip`() {
+        val mapping = MappingItemEntity.DisplayRule(
+            name = null,
+            targetFolder = null,
+            targetId = null,
+            baseTemplate = null,
+            variableStructureRef = null,
+            internal = null,
+            skip = SkipOptions(true, "ph", "reason"),
+        )
+        val rule = DisplayRuleBuilder("rule1").build()
+
+        val result = mapping.apply(rule)
+
+        result.skip.shouldBeEqualTo(SkipOptions(true, "ph", "reason"))
+    }
+
+    @Test
+    fun `display rule mapping stored before skip was introduced is still readable`() {
+        val stored = """
+            {"type":"com.quadient.migration.persistence.migrationmodel.MappingItemEntity.DisplayRule",
+             "name":"rule","targetFolder":null,"targetId":null,"baseTemplate":null,"variableStructureRef":null,"internal":false}
+        """.trimIndent()
+
+        val entity = Json.decodeFromString<MappingItemEntity>(stored) as MappingItemEntity.DisplayRule
+
+        entity.skip.shouldBeNull()
+        entity.name.shouldBeEqualTo("rule")
     }
 }

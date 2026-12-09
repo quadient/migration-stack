@@ -656,7 +656,7 @@ open class InteractiveDeployClient(
                         ?: error("Unable to collect resource references because display rule '${it.id}' was not found.")
 
                     val resolvedModel = model.resolveTarget(displayRuleRepository::findOrFail)
-                    if (!resolvedModel.internal) {
+                    if (!resolvedModel.internal && !resolvedModel.skip.skipped) {
                         resources.add(EnrichedDisplayRule(model, baseTemplate, variableStructureRef))
                     }
                 }

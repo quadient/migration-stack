@@ -58,6 +58,10 @@ fun resolveTargetDir(defaultTargetFolder: IcmPath? = null, specificTargetFolder:
 }
 
 fun DisplayRule.resolveTarget(findRule: (String) -> DisplayRule): DisplayRule {
+    if (this.skip.skipped) {
+        return this
+    }
+
     val targetId = this.targetId ?: return this
 
     val targetRule = findRule(targetId.id)

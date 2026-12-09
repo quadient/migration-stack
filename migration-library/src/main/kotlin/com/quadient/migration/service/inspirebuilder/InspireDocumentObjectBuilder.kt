@@ -35,16 +35,11 @@ import com.quadient.migration.api.repository.DocumentObjectRepository
 import com.quadient.migration.api.repository.ParagraphStyleRepository
 import com.quadient.migration.api.repository.TextStyleRepository
 import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder.FlowModel.*
-import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder.ScriptResult
-import com.quadient.migration.service.inspirebuilder.InspireDocumentObjectBuilder.ScriptResult.*
 import com.quadient.migration.service.resolveAlias
 import com.quadient.migration.service.resolveAliases
 import com.quadient.migration.shared.Alignment
-import com.quadient.migration.shared.BinOp
-import com.quadient.migration.shared.Binary
 import com.quadient.migration.shared.ColumnApplyTo
 import com.quadient.migration.shared.ColumnBalancingType
-import com.quadient.migration.shared.DisplayRuleDefinition
 import com.quadient.migration.shared.BorderOptions
 import com.quadient.migration.shared.CellAlignment
 import com.quadient.migration.shared.CellHeight
@@ -52,15 +47,9 @@ import com.quadient.migration.shared.CellOverflow
 import com.quadient.migration.shared.GridAlignment
 import com.quadient.migration.shared.GridHorizontalAlignment
 import com.quadient.migration.shared.OnMobile
-import com.quadient.migration.shared.Function
-import com.quadient.migration.shared.Group
-import com.quadient.migration.shared.IcmPath
 import com.quadient.migration.shared.ImageType
 import com.quadient.migration.shared.LineSpacing
 import com.quadient.migration.shared.Position
-import com.quadient.migration.shared.Literal
-import com.quadient.migration.shared.LiteralDataType
-import com.quadient.migration.shared.LiteralOrFunctionCall
 import com.quadient.migration.shared.ParagraphPdfTaggingRule as ParagraphPdfTaggingRuleModel
 import com.quadient.migration.shared.SuperOrSubscript
 import com.quadient.migration.shared.TabType
@@ -78,7 +67,6 @@ import com.quadient.wfdxml.api.layoutnodes.ParagraphStyle as WfdXmlParagraphStyl
 import com.quadient.wfdxml.api.layoutnodes.ParagraphStyle.LineSpacingType.*
 import com.quadient.wfdxml.api.layoutnodes.Section as WfdXmlSection
 import com.quadient.wfdxml.api.layoutnodes.TabulatorType
-import com.quadient.wfdxml.api.layoutnodes.data.Data
 import com.quadient.wfdxml.api.layoutnodes.data.DataType
 import com.quadient.wfdxml.api.layoutnodes.data.Variable as WfdXmlVariable
 import com.quadient.wfdxml.api.layoutnodes.data.VariableKind
@@ -115,7 +103,6 @@ import com.quadient.migration.service.ResourcePathProvider
 import com.quadient.migration.shared.VariablePath
 import com.quadient.migration.shared.LiteralPath
 import com.quadient.migration.shared.VariableRefPath
-import com.quadient.migration.service.resolveTarget
 import com.quadient.migration.api.dto.migrationmodel.QrCode
 import com.quadient.migration.shared.Size
 import com.quadient.migration.tools.max
@@ -136,6 +123,7 @@ abstract class InspireDocumentObjectBuilder(
     protected val output: InspireOutput,
     protected val icmDataCache: IcmDataCache,
     protected val baseTemplateRepository: BaseTemplateRepository,
+    protected val displayRuleBuilder: InspireDisplayRuleBuilder,
 ) {
     protected val logger by logger()
 
@@ -241,22 +229,19 @@ abstract class InspireDocumentObjectBuilder(
     protected open fun wrapSuccessFlowInConditionFlow(
         layout: Layout, variableStructure: VariableStructure, rule: DisplayRule, successFlow: Flow
     ): Flow {
-        val conditionFlow = layout.addFlow().setType(Flow.Type.SELECT_BY_CONDITION)
-        return conditionFlow.addLineForSelectByCondition(
-            conditionFlow.addVariable()
-                .setName(conditionVariableName(rule))
-                .setKind(VariableKind.CALCULATED).setDataType(DataType.BOOL)
-                .setScript(rule.toScript(
-                    layout,
-                    variableStructure,
-                    variableRepository::findOrFail,
-                    displayRuleRepository::findOrFail,
-                    resourcePathProvider::getDisplayRulePath,
-                    output,
-                    projectConfig.interactiveTenant
-                )),
+        val ruleScript = displayRuleBuilder.toScript(rule, layout, variableStructure)
+        return if (ruleScript == null) {
             successFlow
-        )
+        } else {
+            val conditionFlow = layout.addFlow().setType(Flow.Type.SELECT_BY_CONDITION)
+            conditionFlow.addLineForSelectByCondition(
+                conditionFlow.addVariable()
+                    .setName(conditionVariableName(rule))
+                    .setKind(VariableKind.CALCULATED).setDataType(DataType.BOOL)
+                    .setScript(ruleScript.content),
+                successFlow
+            )
+        }
     }
 
     protected fun wrapInDisplayRule(
@@ -268,25 +253,17 @@ abstract class InspireDocumentObjectBuilder(
 
     protected open fun buildConditionRow(
         layout: Layout,
-        variableStructure: VariableStructure,
-        rule: DisplayRule,
+        ruleScript: RuleScript,
+        rowSetName: String,
         innerRowSet: GeneralRowSet? = null,
     ): GeneralRowSet {
         val successRow = innerRowSet ?: layout.addRowSet().setType(RowSet.Type.SINGLE_ROW)
         val conditionRowSet = layout.addRowSet().setType(RowSet.Type.SELECT_BY_CONDITION)
         return conditionRowSet.addLineForSelectByCondition(
             conditionRowSet.addVariable()
-                .setName(conditionVariableName(rule))
+                .setName(rowSetName)
                 .setKind(VariableKind.CALCULATED).setDataType(DataType.BOOL)
-                .setScript(rule.toScript(
-                    layout,
-                    variableStructure,
-                    variableRepository::findOrFail,
-                    displayRuleRepository::findOrFail,
-                    resourcePathProvider::getDisplayRulePath,
-                    output,
-                    projectConfig.interactiveTenant
-                )),
+                .setScript(ruleScript.content),
             successRow
         )
     }
@@ -300,9 +277,13 @@ abstract class InspireDocumentObjectBuilder(
         displayRuleRef: DisplayRuleRef?,
         rowSet: GeneralRowSet,
     ): GeneralRowSet {
-        if (displayRuleRef == null) return rowSet
-        val displayRule = displayRuleRepository.findOrFail(displayRuleRef.id)
-        return buildConditionRow(layout, variableStructure, displayRule, rowSet)
+        val rule = displayRuleRef?.let { displayRuleRepository.findOrFail(it.id) }
+        val ruleScript = rule?.let { displayRuleBuilder.toScript(it, layout, variableStructure) }
+        return if (ruleScript == null) {
+            rowSet
+        } else {
+            buildConditionRow(layout,  ruleScript, conditionVariableName(rule), rowSet)
+        }
     }
 
     fun buildStyleLayoutDelta(textStyles: List<TextStyle>, paragraphStyles: List<ParagraphStyle>): String {
@@ -855,12 +836,14 @@ abstract class InspireDocumentObjectBuilder(
         languages: List<String>,
         parentColumnLayout: ColumnLayout? = null
     ) {
-        val paragraph = if (paragraphModel.displayRuleRef == null) {
+        val ruleScript = paragraphModel.displayRuleRef?.let {
+            displayRuleBuilder.toScript(displayRuleRepository.findOrFail(it.id), layout, variableStructure)
+        }
+        val paragraph = if (ruleScript == null) {
             flow.addParagraph()
         } else {
-            buildSuccessFlowWrappedInInlineConditionFlow(
-                layout, variableStructure, paragraphModel.displayRuleRef.id, flow.addParagraph().addText()
-            ).addParagraph()
+            buildSuccessFlowWrappedInInlineConditionFlow(layout, ruleScript, flow.addParagraph().addText())
+                .addParagraph()
         }
 
         val paragraphStyle = paragraphModel.styleRef?.let { paragraphStyleRepository.findOrFail(it.id).resolve() }
@@ -871,14 +854,18 @@ abstract class InspireDocumentObjectBuilder(
         } ?: parentColumnLayout
 
         paragraphModel.content.forEachIndexed { index, textModel ->
-            val baseText = if (textModel.displayRuleRef == null) {
+            val ruleScript = textModel.displayRuleRef?.let {
+                displayRuleBuilder.toScript(displayRuleRepository.findOrFail(it.id), layout, variableStructure)
+            }
+            val baseText = if (ruleScript == null) {
                 paragraph.addText()
             } else {
-                buildSuccessFlowWrappedInInlineConditionFlow(
-                    layout, variableStructure, textModel.displayRuleRef.id, paragraph.addText()
-                ).addParagraph().also {
-                    if (paragraphStyle != null) it.setExistingParagraphStyle("ParagraphStyles.${resolveParagraphStyleName(paragraphStyle.nameOrId())}")
-                }.addText()
+                buildSuccessFlowWrappedInInlineConditionFlow(layout, ruleScript, paragraph.addText()).addParagraph()
+                    .also {
+                        if (paragraphStyle != null) it.setExistingParagraphStyle(
+                            "ParagraphStyles.${resolveParagraphStyleName(paragraphStyle.nameOrId())}"
+                        )
+                    }.addText()
             }
 
             val baseTextStyleModel = textModel.styleRef?.let { textStyleRepository.findOrFail(it.id).resolve() }
@@ -922,9 +909,12 @@ abstract class InspireDocumentObjectBuilder(
                     }
 
                     is Hyperlink -> currentText = buildAndAppendHyperlink(layout, paragraph, baseTextStyleModel, textContent)
-                    is FirstMatch -> currentText.appendFlow(
-                        buildFirstMatch(layout, variableStructure, textContent, true, null, languages)
-                    )
+                    is FirstMatch -> {
+                        val flow = buildFirstMatch(layout, variableStructure, textContent, true, null, languages)
+                        if (flow != null) {
+                            currentText.appendFlow(flow)
+                        }
+                    }
                     is Barcode -> {
                         val element = layout.addElement().setDynamicSizeByRunaround(true)
                         currentText.appendElement(element)
@@ -1025,24 +1015,15 @@ abstract class InspireDocumentObjectBuilder(
     }
 
     private fun buildSuccessFlowWrappedInInlineConditionFlow(
-        layout: Layout, variableStructure: VariableStructure, displayRuleId: String, text: WfdXmlText
+        layout: Layout, ruleScript: RuleScript, text: WfdXmlText
     ): Flow {
-        val displayRule = displayRuleRepository.findOrFail(displayRuleId)
 
         val successFlow = layout.addFlow().setType(Flow.Type.SIMPLE)
         text.appendFlow(
-            layout.addFlow().setType(Flow.Type.SELECT_BY_INLINE_CONDITION).addLineForSelectByInlineCondition(
-                displayRule.toScript(
-                    layout,
-                    variableStructure,
-                    variableRepository::findOrFail,
-                    displayRuleRepository::findOrFail,
-                    resourcePathProvider::getDisplayRulePath,
-                    output,
-                    projectConfig.interactiveTenant
-                ),
-                successFlow
-            )
+            layout
+                .addFlow()
+                .setType(Flow.Type.SELECT_BY_INLINE_CONDITION)
+                .addLineForSelectByInlineCondition(ruleScript.content, successFlow)
         )
 
         return successFlow
@@ -1724,6 +1705,12 @@ abstract class InspireDocumentObjectBuilder(
         return variable
     }
 
+    private data class ResolvedCase(
+        val name: String,
+        val ruleScript: RuleScript,
+        val content: List<DocumentContent>
+    )
+
     private fun buildFirstMatch(
         layout: Layout,
         variableStructure: VariableStructure,
@@ -1731,35 +1718,34 @@ abstract class InspireDocumentObjectBuilder(
         isInline: Boolean,
         flowName: String? = null,
         languages: List<String>,
-    ): Flow {
+    ): Flow? {
+
+        val cases = model.cases.mapIndexedNotNull { i, case ->
+            val displayRule = displayRuleRepository.findOrFail(case.displayRuleRef.id)
+            val ruleScript = displayRuleBuilder.toScript(displayRule, layout, variableStructure)
+                ?: return@mapIndexedNotNull null
+
+            ResolvedCase(case.name ?: "Case ${i + 1}", ruleScript, case.content)
+        }
+
+        if (cases.isEmpty() && model.default.isEmpty()) {
+            logger.debug("FirstMatch has no cases with unskipped rules or rules with placeholders and no default content, skipping")
+            return null
+        }
+
         val firstMatchFlow = layout.addFlow().setType(Flow.Type.SELECT_BY_INLINE_CONDITION)
         flowName?.let { firstMatchFlow.setName(it) }
 
-        model.cases.forEachIndexed { i, case ->
-            val displayRule = displayRuleRepository.findOrFail(case.displayRuleRef.id)
-
-            val caseName = case.name ?: "Case ${i + 1}"
-
+        for ((name, ruleScript, content) in cases) {
             val contentFlow =
-                buildDocumentContentAsSingleFlow(layout, variableStructure, case.content, null, null, languages)
+                buildDocumentContentAsSingleFlow(layout, variableStructure, content, null, null, languages)
 
             val caseFlow =
                 if (isInline) contentFlow else layout.addFlow().setSectionFlow(true).setType(Flow.Type.SIMPLE)
-                    .setWebEditingType(SECTION).setDisplayName(caseName)
+                    .setWebEditingType(SECTION).setDisplayName(name)
                     .also { it.addParagraph().addText().appendFlow(contentFlow) }
 
-            firstMatchFlow.addLineForSelectByInlineCondition(
-                displayRule.toScript(
-                    layout,
-                    variableStructure,
-                    variableRepository::findOrFail,
-                    displayRuleRepository::findOrFail,
-                    resourcePathProvider::getDisplayRulePath,
-                    output,
-                    projectConfig.interactiveTenant
-                ),
-                caseFlow
-            )
+            firstMatchFlow.addLineForSelectByInlineCondition(ruleScript.content, caseFlow)
         }
 
         if (model.default.isNotEmpty()) {
@@ -1857,248 +1843,6 @@ abstract class InspireDocumentObjectBuilder(
             paragraphStyleRepository.findOrFail(targetId.id).resolve()
         }
     }
-
-    sealed interface ScriptResult {
-        data class Success(val variableScript: String) : ScriptResult {
-            override fun toString() = variableScript
-        }
-
-        data class Failure(val variableName: String) : ScriptResult {
-            override fun toString() = variableName
-        }
-    }
-}
-
-fun DisplayRule.toScript(
-    layout: Layout,
-    variableStructure: VariableStructure,
-    findVar: (String) -> Variable,
-    findRule: (String) -> DisplayRule,
-    getDisplayRulePath: (DisplayRule) -> IcmPath,
-    output: InspireOutput,
-    interactiveTenant: String,
-): String {
-    val rule = this.resolveTarget(findRule)
-    val def = rule.definition ?: error("Display rule '${rule.id}' definition is null.")
-
-    return if (rule.internal || rule.definition?.containsFunction() == true || output == InspireOutput.Designer) {
-        def.toScript(layout, variableStructure, findVar)
-    } else {
-        for (ref in rule.collectRefs()) {
-            when (ref) {
-                is VariableRef -> {
-                    val variableModel = findVar(ref.id)
-                    val variablePathData = variableStructure.structure[ref.id]
-                    val resolvedPath = variablePathData?.path?.resolve(variableStructure, findVar)
-                    if (!resolvedPath.isNullOrBlank()) {
-                        val variableName = variablePathData.name ?: variableModel.nameOrId()
-
-                        getOrCreateVariable(
-                            layout.data, variableName, variableModel, resolvedPath
-                        )
-                    }
-                }
-
-                else -> {}
-            }
-        }
-
-        val path = getDisplayRulePath(rule).toMapInteractive(interactiveTenant)
-        "return (do.evalFile(Bool, String(${toScriptStringLiteral(path)}))==true);"
-    }
-}
-
-fun DisplayRuleDefinition.toScript(
-    layout: Layout?, variableStructure: VariableStructure, findVar: (String) -> Variable
-): String {
-    return "return ${this.group.toScript(layout, variableStructure, findVar)};"
-}
-
-fun Group.toScript(
-    layout: Layout?, variableStructure: VariableStructure, findVar: (String) -> Variable
-): String {
-    val expressions = """(${
-        items.joinToString(
-            separator = " ${operator.toInlineCondition()} ", transform = {
-                when (it) {
-                    is Binary -> it.toScript(layout, variableStructure, findVar)
-                    is Group -> it.toScript(layout, variableStructure, findVar)
-                }
-            })
-    })"""
-    return if (negation) {
-        "not $expressions"
-    } else {
-        expressions
-    }
-}
-
-fun Binary.toScript(
-    layout: Layout?, variableStructure: VariableStructure, findVar: (String) -> Variable
-): String {
-    val leftScriptResult = left.toScript(layout, variableStructure, findVar)
-    val rightScriptResult = right.toScript(layout, variableStructure, findVar)
-
-    val binary = operator.toScript(leftScriptResult, rightScriptResult)
-    return if (leftScriptResult is Success && rightScriptResult is Success) {
-        binary
-    } else {
-        BinOp.Equals.toScript(
-            Success("String('${binary.replace("'", "")}')"), Success("String('unmapped')")
-        )
-    }
-}
-
-fun BinOp.toScript(left: ScriptResult, right: ScriptResult): String {
-    return when (this) {
-        BinOp.Equals -> "$left==$right"
-        BinOp.EqualsCaseInsensitive -> "$left.equalCaseInsensitive($right)"
-        BinOp.NotEquals -> "$left!=$right"
-        BinOp.NotEqualsCaseInsensitive -> "(not $left.equalCaseInsensitive($right))"
-        BinOp.GreaterThan -> "$left>$right"
-        BinOp.GreaterOrEqualThan -> "$left>=$right"
-        BinOp.LessThan -> "$left<$right"
-        BinOp.LessOrEqualThen -> "$left<=$right"
-        BinOp.Contains -> "$left.contains($right)"
-        BinOp.ContainsCaseInsensitive -> "$left.containsCaseInsensitive($right)"
-        BinOp.NotContains -> "(not $left.contains($right))"
-        BinOp.NotContainsCaseInsensitive -> "(not $left.containsCaseInsensitive($right))"
-        BinOp.BeginsWith -> "$left.beginWith($right)"
-        BinOp.BeginsWithCaseInsensitive -> "$left.beginWithCaseInsensitive($right)"
-        BinOp.NotBeginsWith -> "(not $left.beginWith($right))"
-        BinOp.NotBeginsWithCaseInsensitive -> "(not $left.beginWithCaseInsensitive($right))"
-        BinOp.EndsWith -> "$left.endWith($right)"
-        BinOp.EndsWithCaseInsensitive -> "$left.endWithCaseInsensitive($right)"
-        BinOp.NotEndsWith -> "(not $left.endWith($right))"
-        BinOp.NotEndsWithCaseInsensitive -> "(not $left.endWithCaseInsensitive($right))"
-    }
-}
-
-fun LiteralOrFunctionCall.toScript(
-    layout: Layout?, variableStructure: VariableStructure, findVar: (String) -> Variable
-): ScriptResult {
-    return when (this) {
-        is Literal -> this.toScript(layout, variableStructure, findVar)
-        is Function -> this.toScript(layout, variableStructure, findVar)
-    }
-}
-
-fun Function.toScript(
-    layout: Layout?, variableStructure: VariableStructure, findVar: (String) -> Variable
-): ScriptResult {
-    val funcName = when (this) {
-        is Function.Contains -> "contains"
-        is Function.Left -> "left"
-        is Function.Right -> "right"
-        is Function.Trim -> "toWhiteSpaceTrimmed"
-        is Function.LowerCase -> "toLowerCase"
-        is Function.UpperCase -> "toUpperCase"
-    }
-
-    var allSuccess = true
-    val subject = args[0].toScript(layout, variableStructure, findVar)
-    allSuccess = allSuccess && subject is Success
-    val rest = args.toMutableList()
-    rest.removeFirst()
-
-    val funcArgs = rest.joinToString(", ") {
-        val result = it.toScript(layout, variableStructure, findVar)
-        allSuccess = allSuccess && result is Success
-        result.toString()
-    }
-
-    return if (allSuccess) {
-        Success("(${subject}).$funcName($funcArgs)")
-    } else {
-        Failure("(${subject}).$funcName($funcArgs)")
-    }
-}
-
-fun Literal.toScript(
-    layout: Layout?, variableStructure: VariableStructure, findVar: (String) -> Variable
-): ScriptResult {
-    return when (dataType) {
-        LiteralDataType.Variable -> variableToScript(value, layout, variableStructure, findVar)
-        LiteralDataType.String -> Success("String(${toScriptStringLiteral(value)})")
-        LiteralDataType.Number -> Success(value)
-        LiteralDataType.Boolean -> Success(value.lowercase().toBooleanStrict().toString())
-    }
-}
-
-internal fun VariablePath.resolve(variableStructure: VariableStructure, findVariable: (String) -> Variable): String? {
-    return when (this) {
-        is LiteralPath -> this.path
-        is VariableRefPath -> {
-            val parentVarPathData = variableStructure.structure[this.variableId] ?: return null
-            val parentVarPath =
-                parentVarPathData.path.resolve(variableStructure, findVariable)?.takeIf { it.isNotBlank() }
-                    ?: return null
-
-            val parentVar = findVariable(this.variableId)
-            val parentVarName = parentVarPathData.name ?: parentVar.nameOrId()
-
-            when (parentVar.dataType) {
-                DataTypeModel.Array -> "$parentVarPath.$parentVarName.Value"
-                DataTypeModel.SubTree -> "$parentVarPath.$parentVarName"
-                else -> error("Variable '${this.variableId}' of type ${parentVar.dataType} is used in path. Only Array and Subtree can be referenced.")
-            }
-        }
-    }
-}
-
-internal fun variableStringContentToScript(
-    variableStringContent: List<VariableStringContent>,
-    layout: Layout,
-    variableStructure: VariableStructure,
-    findVar: (String) -> Variable
-): String {
-    val scriptParts = variableStringContent.map {
-        when (it) {
-            is StringValue -> toScriptStringLiteral(it.value)
-            is VariableRef -> {
-                when (val variableScript = variableToScript(it.id, layout, variableStructure, findVar)) {
-                    is Success -> "$variableScript.toString()"
-                    is Failure -> toScriptStringLiteral("$${variableScript.variableName}$")
-                }
-            }
-        }
-    }
-
-    return "return ${scriptParts.joinToString(" + ")};"
-}
-
-fun variableToScript(
-    id: String, layout: Layout?, variableStructure: VariableStructure, findVar: (String) -> Variable
-): ScriptResult {
-    val variableModel = findVar(id)
-    val variablePathData = variableStructure.structure[id]
-    val resolvedPath = variablePathData?.path?.resolve(variableStructure, findVar)?.takeIf { it.isNotBlank() }
-    return if (resolvedPath.isNullOrBlank()) {
-        Failure(variablePathData?.name ?: variableModel.nameOrId())
-    } else {
-        val variableName = variablePathData.name ?: variableModel.nameOrId()
-
-        if (layout != null) {
-            getOrCreateVariable(layout.data, variableName, variableModel, resolvedPath)
-        }
-
-        Success((resolvedPath.split(".") + variableName).joinToString(".") { pathPart ->
-            when (pathPart.lowercase()) {
-                "value" -> "Current"
-                "data" -> "DATA"
-                else -> sanitizeVariablePart(if (pathPart.first().isDigit()) "_$pathPart" else pathPart)
-            }
-        })
-    }
-}
-
-fun getOrCreateVariable(
-    data: Data, variableName: String, variableModel: Variable, variablePath: String
-): WfdXmlVariable {
-    val variable = getVariable(data as DataImpl, variableName, variablePath)
-    return variable ?: data.addVariable().setName(variableName).setKind(VariableKind.DISCONNECTED)
-        .setDataType(getDataType(variableModel.dataType)).setExistingParentId(variablePath)
-        .setValueIfAvailable(variableModel)
 }
 
 fun WfdXmlVariable.setValueIfAvailable(variableModel: Variable): WfdXmlVariable {
