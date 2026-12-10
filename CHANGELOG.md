@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 - Layout mapping no longer drops a base template area with an empty height. The height is imported as 0 mm, so the
   area can grow with its content when dynamic height is set
+- Active status events are always saved with their timestamp
 
 ### Removed
 

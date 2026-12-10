@@ -4,6 +4,8 @@ import com.quadient.migration.api.InspireOutput
 import com.quadient.migration.shared.IcmPath
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.uuid.Uuid
@@ -15,7 +17,9 @@ sealed class StatusEvent() {
 
 @Serializable
 @SerialName("Active")
+@OptIn(ExperimentalSerializationApi::class)
 class Active(
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     override val timestamp: Instant = Clock.System.now(),
     val data: Map<String, String> = emptyMap()
 ) : StatusEvent()
