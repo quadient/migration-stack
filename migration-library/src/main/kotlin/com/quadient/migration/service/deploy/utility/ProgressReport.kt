@@ -333,14 +333,13 @@ class ProgressReporterImpl(
     ): LastStatus {
         if (internal) return LastStatus.Inlined
 
-        val objectEvents = statusTrackingRepository.findEventsRelevantToOutput(id, resourceType, output)
-            .filter { ev -> lastDeployment?.timestamp?.let { ev.timestamp <= it } ?: true }
-        val lastEvent = objectEvents.lastOrNull()
+        val allEvents = statusTrackingRepository.findEventsRelevantToOutput(id, resourceType, output)
+        val objectEvents = allEvents.filter { ev -> lastDeployment?.timestamp?.let { ev.timestamp <= it } ?: true }
         val lastDeployEvent = objectEvents.lastOrNull { it is Deployed || it is StatusError }
 
         return when (lastDeployEvent) {
             null -> {
-                if (lastEvent is Active) LastStatus.None
+                if (allEvents.any { it is Active }) LastStatus.None
                 else error("No events tracked for $resourceType with id $id and output $output")
             }
             is StatusError -> LastStatus.Error(

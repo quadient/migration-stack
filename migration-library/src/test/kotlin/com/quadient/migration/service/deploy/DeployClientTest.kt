@@ -373,6 +373,22 @@ class DeployClientTest {
         }
     }
 
+    @Test
+    fun `progress report with object first parsed after last deployment`() {
+        val scenarioStart = Clock.System.now() - 2.hours
+        val deploymentId = Uuid.random()
+        val aBlockEvents = listOf(
+            aActiveStatusEvent(scenarioStart),
+            aDeployedStatusEvent(deploymentId, "icm://block_A.wfd", scenarioStart + 1.minutes),
+        )
+        val bBlockEvents = listOf(aActiveStatusEvent(scenarioStart + 10.minutes))
+        updateMocks(aBlockEvents, bBlockEvents)
+
+        val report = subject.progressReport()
+
+        report.items[Pair("block_B", ResourceType.DocumentObject)].shouldBeNew()
+    }
+
     private fun updateMocks(aBlockEvents: List<StatusEvent>, bBlockEvents: List<StatusEvent>) {
         givenExternalDocumentObject("block_A", events = aBlockEvents)
         givenExternalDocumentObject("block_B", events = bBlockEvents)
