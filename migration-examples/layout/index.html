@@ -4049,12 +4049,25 @@ function assignLoadedIdentity(templateGroups, identity) {
 // ─── 10. Load and export ─────────────────────────────────────────────────────────────────────────
 
 /**
+ * UTF-8 with or without BOM; Windows-1252 for files saved by Excel as plain "CSV".
+ * @param {ArrayBuffer} bytes
+ * @returns {string}
+ */
+function decodeCsvBytes(bytes) {
+    try {
+        return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+        return new TextDecoder("windows-1252").decode(bytes);
+    }
+}
+
+/**
  * @param {File} file
  */
 async function loadFile(file) {
     try {
         setStatus("");
-        const doc = readCsvDocument(await file.text(), file.name || "layout.csv");
+        const doc = readCsvDocument(decodeCsvBytes(await file.arrayBuffer()), file.name || "layout.csv");
         const fileNameEl = /** @type {HTMLElement} */ (document.getElementById("file-name"));
         fileNameEl.textContent = doc.fileName;
         fileNameEl.title = doc.fileName;
@@ -4216,7 +4229,8 @@ async function saveCsv() {
         rows.push(headers.map(h => baseRow[normalizeHeaderName(h)] ?? ""));
     });
 
-    const text = serializeCsv(headers, rows);
+    // The BOM makes Excel open the file as UTF-8 instead of the system code page.
+    const text = "﻿" + serializeCsv(headers, rows);
     const fileName = currentCsv.fileName;
     const conflicts = findSharedPageConflicts(currentBaseTemplates, currentData);
     const warning = conflicts.length

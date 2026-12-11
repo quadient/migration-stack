@@ -26,7 +26,7 @@ static void run(Migration migration, Path documentObjectsDstPath) {
 
     documentObjectsDstPath.toFile().createParentDirectories()
 
-    documentObjectsDstPath.toFile().withWriter { writer ->
+    Csv.withCsvWriter(documentObjectsDstPath.toFile()) { writer ->
         def headers = ["id", "name", "type", "internal", "baseTemplate", "targetFolder", "variableStructureId", "status", "skip", "skipPlaceholder", "skipReason", Mapping.displayHeader("originalName", true), Mapping.displayHeader("originLocations", true)]
         writer.writeLine(headers.join(","))
         objects.each { obj ->

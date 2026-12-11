@@ -28,7 +28,7 @@ def tablesFile = Mapping.csvPath(binding, migration.projectConfig.name, migratio
 run(migration, tablesFile)
 
 static void run(Migration migration, Path path) {
-    def fileLines = path.toFile().readLines()
+    def fileLines = Csv.readCsvLines(path.toFile())
     def columnNames = Csv.parseColumnNames(fileLines.removeFirst()).collect { Mapping.normalizeHeader(it) }
 
     // Group table entries by documentObjectId so we upsert one MappingItem.Table per document object.

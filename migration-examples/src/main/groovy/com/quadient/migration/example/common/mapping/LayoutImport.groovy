@@ -32,7 +32,7 @@ def areasFile = new Mapping().getLayoutMappingPath(this.binding, migration.proje
 run(migration, areasFile)
 
 static void run(Migration migration, Path path) {
-    def fileLines = path.toFile().readLines()
+    def fileLines = Csv.readCsvLines(path.toFile())
     def columnNames = Csv.parseColumnNames(fileLines.removeFirst()).collect { Mapping.normalizeHeader(it) }
 
     def areaMappings = new HashMap<String, MappingItem.Area>()

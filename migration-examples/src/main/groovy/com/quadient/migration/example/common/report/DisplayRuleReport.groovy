@@ -35,7 +35,7 @@ exportReport(migration, displayRules, dstFile)
 static void exportReport(Migration migration, List<DisplayRule> rules, Path exportFilePath) {
     def file =  exportFilePath.toFile()
     file.createParentDirectories()
-    file.withWriter { writer ->
+    Csv.withCsvWriter(file) { writer ->
         writer.writeLine("id,name,internal,baseTemplate,targetFolder,targetId,variableStructureRef,status,translated,translationResult,source_files,originContent")
 
         rules.each { rule ->

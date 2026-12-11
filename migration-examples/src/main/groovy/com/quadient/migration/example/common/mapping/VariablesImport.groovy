@@ -33,7 +33,7 @@ def selectedFilePath = new Mapping().getVariablesMappingPath(this.binding, migra
 run(migration, selectedFilePath)
 
 static void run(Migration migration, Path path) {
-    def lines = path.toFile().readLines()
+    def lines = Csv.readCsvLines(path.toFile())
     def columnNames = Csv.parseColumnNames(lines.removeFirst()).collect { Mapping.normalizeHeader(it) }
     def total = lines.size()
     def structureId = Mapping.variableStructureIdFromFileName(path.fileName.toString(), migration.projectConfig.name, migration.projectConfig.subProjectId)

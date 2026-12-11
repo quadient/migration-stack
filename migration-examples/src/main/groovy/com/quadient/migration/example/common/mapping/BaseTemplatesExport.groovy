@@ -24,7 +24,7 @@ static void run(Migration migration, File baseTemplateDstPath) {
 
     baseTemplateDstPath.createParentDirectories()
 
-    baseTemplateDstPath.withWriter { writer ->
+    Csv.withCsvWriter(baseTemplateDstPath) { writer ->
         def headers = ["id", "name", "targetFolder", "variableStructureRef", "status", Mapping.displayHeader("originLocations", true)]
         writer.writeLine(headers.join(","))
         baseTemplates.each { obj ->

@@ -36,7 +36,7 @@ static void run(Migration migration, Path dstPath) {
 
     def file = dstPath.toFile()
     file.createParentDirectories()
-    file.withWriter { writer ->
+    Csv.withCsvWriter(file) { writer ->
         def headers = ["id","name","targetId"] + definitionOrder + [ Mapping.displayHeader("originLocations", true) ]
         writer.writeLine(headers.join(","))
 

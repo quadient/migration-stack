@@ -62,7 +62,7 @@ for (obj in allDocumentObjects) {
 
 def file = dstFile.toFile()
 file.createParentDirectories()
-file.withWriter { writer ->
+Csv.withCsvWriter(file) { writer ->
     writer.writeLine(header.join(","))
     Map<String, Set<String>> usageMap = [:]
 

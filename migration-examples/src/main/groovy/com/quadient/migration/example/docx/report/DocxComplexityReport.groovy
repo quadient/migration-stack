@@ -23,7 +23,7 @@ static void run(Migration migration, Path documentObjectsDstPath) {
 
     documentObjectsDstPath.toFile().createParentDirectories()
 
-    documentObjectsDstPath.toFile().withWriter { writer ->
+    Csv.withCsvWriter(documentObjectsDstPath.toFile()) { writer ->
         writer.writeLine("id,folder,name,title,textLength,paragraphs,tables,cells,images,shapes,headers,footers,byteSize")
         objects.each { obj ->
 

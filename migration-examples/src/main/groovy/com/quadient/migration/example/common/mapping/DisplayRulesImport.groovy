@@ -32,7 +32,7 @@ static void run(Migration migration, File file) {
     def now = new Date().getTime()
     def output = migration.projectConfig.inspireOutput
 
-    def lines = file.readLines()
+    def lines = Csv.readCsvLines(file)
     def columnNames = Csv.parseColumnNames(lines.removeFirst()).collect { Mapping.normalizeHeader(it) }
     def total = lines.size()
 

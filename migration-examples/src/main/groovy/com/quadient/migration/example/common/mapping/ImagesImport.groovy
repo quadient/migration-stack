@@ -34,7 +34,7 @@ static void run(Migration migration, Path imagesFilePath) {
     def deploymentId = UUID.randomUUID().toString()
     def now = new Date().getTime()
     def output = migration.projectConfig.inspireOutput
-    def imageLines = imagesFilePath.toFile().readLines()
+    def imageLines = Csv.readCsvLines(imagesFilePath.toFile())
     def imageColumnNames  = Csv.parseColumnNames(imageLines.removeFirst()).collect { Mapping.normalizeHeader(it) }
     def total = imageLines.size()
 

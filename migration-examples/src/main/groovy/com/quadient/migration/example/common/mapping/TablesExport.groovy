@@ -33,7 +33,7 @@ static void run(Migration migration, Path path) {
         (migration.documentObjectRepository as DocumentObjectRepository).listAll()
     }.sort { it.name ?: it.id }
 
-    tablesFile.withWriter { writer ->
+    Csv.withCsvWriter(tablesFile) { writer ->
         def headers = [
             Mapping.displayHeader("documentObjectId", false),
             Mapping.displayHeader("documentObjectName", true),

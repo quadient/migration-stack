@@ -38,7 +38,7 @@ static void run(Migration migration, Path path) {
     def pageIds = pages.collect { it.id }
     def usedPageIds = new ArrayList<String>()
 
-    areasFile.withWriter { writer ->
+    Csv.withCsvWriter(areasFile) { writer ->
         def headers = [
             Mapping.displayHeader("templateId", false),
             Mapping.displayHeader("templateName", false),

@@ -34,7 +34,7 @@ static void run(Migration migration, Path attachmentsFilePath) {
     def deploymentId = UUID.randomUUID().toString()
     def now = new Date().getTime()
     def output = migration.projectConfig.inspireOutput
-    def attachmentLines = attachmentsFilePath.toFile().readLines()
+    def attachmentLines = Csv.readCsvLines(attachmentsFilePath.toFile())
     def attachmentColumnNames = Csv.parseColumnNames(attachmentLines.removeFirst()).collect { Mapping.normalizeHeader(it) }
     def total = attachmentLines.size()
 

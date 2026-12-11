@@ -3,7 +3,11 @@ package com.quadient.migration.example.common.utils
 import com.quadient.migration.example.common.util.Csv
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import org.junit.jupiter.api.io.TempDir
+
+import java.nio.file.Path
 
 class CsvTest {
 
@@ -43,5 +47,30 @@ class CsvTest {
                     Assertions.assertEquals([value, "next"], Csv.split(line))
                 }
             }
+    }
+
+    @Test
+    void decodeUtf8WithoutBom() {
+        Assertions.assertEquals("id,vidneerklæring", Csv.decode("id,vidneerklæring".getBytes("UTF-8")))
+    }
+
+    @Test
+    void decodeUtf8WithBom() {
+        Assertions.assertEquals("id,vidneerklæring", Csv.decode("﻿id,vidneerklæring".getBytes("UTF-8")))
+    }
+
+    @Test
+    void decodeWindows1252() {
+        Assertions.assertEquals("id,vidneerklæring", Csv.decode("id,vidneerklæring".getBytes("windows-1252")))
+    }
+
+    @Test
+    void writtenFileStartsWithBomAndReadsBack(@TempDir Path dir) {
+        def path = dir.resolve("out.csv")
+        Csv.withCsvWriter(path) { it.writeLine("id,name"); it.writeLine("1,vidneerklæring") }
+
+        def bytes = path.toFile().bytes
+        Assertions.assertArrayEquals([0xEF, 0xBB, 0xBF] as byte[], bytes[0..2] as byte[])
+        Assertions.assertEquals(["id,name", "1,vidneerklæring"], Csv.readCsvLines(path))
     }
 }

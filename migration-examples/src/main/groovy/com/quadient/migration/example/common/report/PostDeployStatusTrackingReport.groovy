@@ -7,6 +7,7 @@ package com.quadient.migration.example.common.report
 import com.quadient.migration.api.Migration
 import com.quadient.migration.data.Active
 import com.quadient.migration.data.Deployed
+import com.quadient.migration.example.common.util.Csv
 import com.quadient.migration.example.common.util.PathUtil
 import groovy.transform.Field
 
@@ -22,7 +23,7 @@ def objects = migration.statusTrackingRepository.listAll()
 
 def file =  dstFile.toFile()
 file.createParentDirectories()
-file.withWriter { writer ->
+Csv.withCsvWriter(file) { writer ->
     writer.writeLine("id,resourceType,status,timestamp,deploymentId,icmPath,errorMessage,data")
     for (object in objects) {
         def lastEvent = object.statusEvents.last()

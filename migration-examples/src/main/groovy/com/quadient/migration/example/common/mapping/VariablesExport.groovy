@@ -52,7 +52,7 @@ static void run(Migration migration, Path filePath) {
 
     def file = filePath.toFile()
     file.createParentDirectories()
-    file.withWriter { writer ->
+    Csv.withCsvWriter(file) { writer ->
         def headers = ["id", "name", "data_type", "inspire_path", "inspire_name", "language_variable", Mapping.displayHeader("originLocations", true)]
         writer.writeLine(headers.join(","))
 

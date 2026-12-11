@@ -26,7 +26,7 @@ static void run(Migration migration, Path imagesDstPath) {
 
     imagesDstPath.toFile().createParentDirectories()
 
-    imagesDstPath.toFile().withWriter { writer ->
+    Csv.withCsvWriter(imagesDstPath.toFile()) { writer ->
         def headers = ["id", "name", "sourcePath", "imageType", "targetFolder", "alternateText", "targetAttachmentId", "status", "skip", "skipPlaceholder", "skipReason", Mapping.displayHeader("originalName", true), Mapping.displayHeader("originLocations", true)]
         writer.writeLine(headers.join(","))
         images.each { obj ->

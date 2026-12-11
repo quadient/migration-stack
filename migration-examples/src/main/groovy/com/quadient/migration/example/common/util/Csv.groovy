@@ -12,6 +12,13 @@ import com.quadient.migration.shared.Size
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
+import java.nio.file.Path
+
 static String serialize(Object obj) {
     return serialize(obj, null)
 }
@@ -62,6 +69,43 @@ static List<String> split(String line) {
     columns.add(currentField.toString())
 
     return columns
+}
+
+// The BOM makes Excel open the file as UTF-8 instead of the system code page.
+static void withCsvWriter(File file, Closure body) {
+    file.withWriter(StandardCharsets.UTF_8.name()) { writer ->
+        writer.write("\uFEFF")
+        body(writer)
+    }
+}
+
+static void withCsvWriter(Path path, Closure body) {
+    withCsvWriter(path.toFile(), body)
+}
+
+// Accepts UTF-8 with or without BOM, and falls back to Windows-1252 for files saved by Excel as plain "CSV".
+static List<String> readCsvLines(File file) {
+    return decode(file.bytes).readLines()
+}
+
+static List<String> readCsvLines(Path path) {
+    return readCsvLines(path.toFile())
+}
+
+static String decode(byte[] bytes) {
+    if (bytes.length >= 3 && bytes[0] == (byte) 0xEF && bytes[1] == (byte) 0xBB && bytes[2] == (byte) 0xBF) {
+        return new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8)
+    }
+
+    try {
+        return StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes))
+            .toString()
+    } catch (CharacterCodingException ignored) {
+        return new String(bytes, Charset.forName("windows-1252"))
+    }
 }
 
 static Map<String, String> getCells(String line, List<String> columnNames) {

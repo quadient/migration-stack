@@ -20,7 +20,7 @@ static void writeDeploymentReport(Binding binding, Report report, String project
     def mapper = new ObjectMapper()
     def file = dstFile.toFile()
     file.createParentDirectories()
-    file.withWriter { writer ->
+    Csv.withCsvWriter(file) { writer ->
         writer.writeLine("id,name,type,document object type,internal,deploy task,last status,next action,last icm path,next icm path,error,warnings,deploy id,deploy timestamp,content")
         for (item in report.items.values()) {
             switch (item) {

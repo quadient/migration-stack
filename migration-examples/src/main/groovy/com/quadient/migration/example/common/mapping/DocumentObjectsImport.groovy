@@ -33,7 +33,7 @@ run(migration, docObjPath)
 static void run(Migration migration, Path documentObjFilePath) {
     def deploymentId = UUID.randomUUID().toString()
     def now = new Date().getTime()
-    def docObjectLines = documentObjFilePath.toFile().readLines()
+    def docObjectLines = Csv.readCsvLines(documentObjFilePath.toFile())
 
     def docObjectColumnNames = Csv.parseColumnNames(docObjectLines.removeFirst()).collect { Mapping.normalizeHeader(it) }
     def total = docObjectLines.size()

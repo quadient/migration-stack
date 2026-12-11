@@ -33,7 +33,7 @@ static void run(Migration migration, File displayRuleDstPath) {
 
     displayRuleDstPath.createParentDirectories()
 
-    displayRuleDstPath.withWriter { wr ->
+    Csv.withCsvWriter(displayRuleDstPath) { wr ->
         def headers = ["id", "name", "internal", "baseTemplate", "targetFolder", "targetId", "variableStructureRef", "status", "skip", "skipPlaceholder", "skipReason", Mapping.displayHeader("originalName", true), Mapping.displayHeader("originLocations", true), Mapping.displayHeader("definition", true)]
 
         wr << headers.join(",") << "\n"

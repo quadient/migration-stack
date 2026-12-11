@@ -24,7 +24,7 @@ static void run(Migration migration, File variableStructuresDstPath) {
 
     variableStructuresDstPath.createParentDirectories()
 
-    variableStructuresDstPath.withWriter { writer ->
+    Csv.withCsvWriter(variableStructuresDstPath) { writer ->
         def headers = ["id", "name", "targetFolder", "status", Mapping.displayHeader("originLocations", true)]
         writer.writeLine(headers.join(","))
         variableStructures.each { obj ->

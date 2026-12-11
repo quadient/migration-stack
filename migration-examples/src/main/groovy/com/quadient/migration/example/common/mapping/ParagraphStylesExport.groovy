@@ -25,7 +25,7 @@ static void run(Migration migration, Path exportFilePath) {
     file.createParentDirectories()
 
     List<ParagraphStyle> styles = Mapping.collectSelectedOrAll(migration, ParagraphStyle) { migration.paragraphStyleRepository.listAll() }
-    file.withWriter { writer ->
+    Csv.withCsvWriter(file) { writer ->
         def headers = ["id", "name", "targetId", "leftIndent", "rightIndent", "defaultTabSize", "spaceBefore", "spaceAfter", "alignment", "firstLineIndent", "keepWithNextParagraph", "lineSpacingType", "lineSpacingValue", "pdfTaggingRule", Mapping.displayHeader("originLocations", true)]
         writer.writeLine(headers.join(","))
 
