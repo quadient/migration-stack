@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Active status events are always saved with their timestamp
 - Deployment report no longer fails for objects first parsed after the last deployment
 - Mapping and report CSVs are written as UTF-8 with BOM so Excel shows non-ASCII characters correctly.
+- Origin locations containing commas no longer split into extra columns in mapping and report CSVs
 
 ### Removed
 

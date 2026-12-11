@@ -50,6 +50,18 @@ class CsvTest {
     }
 
     @Test
+    void listWithCommasStaysOneField() {
+        def list = ["PO137a - Bekræftelse til advokat, brandforsikring er tegnet - HS, LA og ny SO", "b"]
+        def line = "a," + Csv.serialize(list) + ",c"
+        Assertions.assertEquals(["a", "[PO137a - Bekræftelse til advokat, brandforsikring er tegnet - HS, LA og ny SO; b]", "c"], Csv.split(line))
+    }
+
+    @Test
+    void listWithoutSpecialCharsIsUnquoted() {
+        Assertions.assertEquals("[foo; bar]", Csv.serialize(["foo", "bar"]))
+    }
+
+    @Test
     void decodeUtf8WithoutBom() {
         Assertions.assertEquals("id,vidneerklæring", Csv.decode("id,vidneerklæring".getBytes("UTF-8")))
     }

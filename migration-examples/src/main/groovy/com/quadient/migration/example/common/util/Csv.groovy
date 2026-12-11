@@ -154,7 +154,7 @@ static String serialize(Object obj, Size.Unit unitOverride) {
         case Size: return unitOverride != null ? obj.toString(unitOverride) : obj.toString()
         case Tabs: return """{ "tabs": ${serialize(obj.tabs)}; "useOutsideTabs": "${serialize(obj.useOutsideTabs)}" }"""
         case Tab: return """{ "position": ${serialize(obj.position)}; "type": "${serialize(obj.type)}" }"""
-        case List: return """[${obj.collect { serialize(it) }.join("; ")}]"""
+        case List: return serialize("[${obj.collect { it instanceof String ? it : serialize(it) }.join("; ")}]".toString())
         case Boolean: if (obj == true) {
             return "true"
         } else {
