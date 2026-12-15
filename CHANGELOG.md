@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [17.0.35] - 2026-12-15
+
+### Added
+
 - Support for deploying content into base template areas via content placement (Interactive only), including layout
   mapping HTML support
 - Deployment report includes base templates, deployment warnings and the deploy task handling each item
@@ -28,8 +36,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Deployment report no longer fails for objects first parsed after the last deployment
 - Mapping and report CSVs are written as UTF-8 with BOM so Excel shows non-ASCII characters correctly.
 - Origin locations containing commas no longer split into extra columns in mapping and report CSVs
-
-### Removed
 
 ## [17.0.34] - 2026-11-25
 
@@ -588,7 +594,8 @@ path.
 
 - This CHANGELOG file
 
-[unreleased]: https://github.com/quadient/migration-stack/compare/v17.0.34...HEAD
+[unreleased]: https://github.com/quadient/migration-stack/compare/v17.0.35...HEAD
+[17.0.35]: https://github.com/quadient/migration-stack/compare/v17.0.34...v17.0.35
 [17.0.34]: https://github.com/quadient/migration-stack/compare/v17.0.33...v17.0.34
 [17.0.33]: https://github.com/quadient/migration-stack/compare/v17.0.32...v17.0.33
 [17.0.32]: https://github.com/quadient/migration-stack/compare/v17.0.31...v17.0.32
