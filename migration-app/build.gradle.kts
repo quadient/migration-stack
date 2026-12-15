@@ -28,7 +28,7 @@ dependencyCheck {
 }
 
 group = "com.quadient.migration"
-version = "17.0.34"
+version = "17.0.35"
 
 application {
     mainClass = "com.quadient.migration.ApplicationKt"
