@@ -1,5 +1,6 @@
 package com.quadient.migration.api.dto.migrationmodel
 
+import com.quadient.migration.shared.TranslationIssue
 import com.quadient.migration.persistence.migrationmodel.ParagraphStyleDefinitionEntity
 import com.quadient.migration.persistence.migrationmodel.TabEntity
 import com.quadient.migration.persistence.migrationmodel.TabsEntity
@@ -19,6 +20,8 @@ data class ParagraphStyle @JvmOverloads constructor(
     var targetId: ParagraphStyleRef? = null,
     override var created: Instant? = null,
     override var lastUpdated: Instant? = null,
+    override var originContent: String? = null,
+    override var translationIssues: List<TranslationIssue> = emptyList(),
 ) : MigrationObject, RefValidatable {
     override fun collectRefs(): Set<Ref> {
         return setOfNotNull(targetId)

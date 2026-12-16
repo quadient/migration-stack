@@ -24,7 +24,7 @@ class DisplayRuleRepositoryTest {
     @Test
     fun `roundtrip is correct`() {
         val dto = DisplayRuleBuilder("id")
-            .customFields(mutableMapOf("f1" to "val1"))
+            .customFields(mutableMapOf("f1" to "val1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("test1", "test2"))
             .definition(DisplayRuleDefinition(group = Group(items = emptyList(), operator = GroupOp.Or, false)))
             .metadata("meta1") { string("val") }
@@ -50,7 +50,7 @@ class DisplayRuleRepositoryTest {
         // given
         val rule1 = DisplayRuleBuilder("rule1")
             .name("Display Rule 1")
-            .customFields(mutableMapOf("field1" to "value1"))
+            .customFields(mutableMapOf("field1" to "value1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("origin1"))
             .definition(DisplayRuleDefinition(group = Group(items = emptyList(), operator = GroupOp.And, false)))
             .metadata("meta1") { string("val") }

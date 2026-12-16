@@ -146,6 +146,8 @@ class VariableStructureBuilder(id: String) : DtoBuilderBase<VariableStructure, V
             name = name,
             originLocations = originLocations,
             customFields = customFields,
+            originContent = originContent,
+            translationIssues = translationIssues,
             structure = structure,
             languageVariable = languageVariable,
             targetFolder = targetFolder,

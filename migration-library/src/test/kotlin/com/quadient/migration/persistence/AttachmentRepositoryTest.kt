@@ -23,7 +23,7 @@ class AttachmentRepositoryTest {
     @Test
     fun roundtrip() {
         val dto = AttachmentBuilder("id")
-            .customFields(mutableMapOf("f1" to "val1"))
+            .customFields(mutableMapOf("f1" to "val1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("test1", "test2"))
             .targetFolder("someFolder")
             .sourcePath("path/to/attachment.pdf")
@@ -45,7 +45,7 @@ class AttachmentRepositoryTest {
     fun `upsertBatch roundtrip`() {
         // given
         val attachment1 = AttachmentBuilder("attachment1")
-            .customFields(mutableMapOf("field1" to "value1"))
+            .customFields(mutableMapOf("field1" to "value1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("origin1"))
             .targetFolder("folder1")
             .sourcePath("path/to/attachment1.pdf")
@@ -101,7 +101,7 @@ class AttachmentRepositoryTest {
     @Test
     fun `upsert tracks active status for new objects and does not insert it again for existing objects`() {
         val dto = AttachmentBuilder("id")
-            .customFields(mutableMapOf("f1" to "val1"))
+            .customFields(mutableMapOf("f1" to "val1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("test1", "test2"))
             .targetFolder("someFolder")
             .attachmentType(AttachmentType.Attachment)

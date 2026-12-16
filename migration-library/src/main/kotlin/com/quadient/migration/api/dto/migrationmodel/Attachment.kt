@@ -1,5 +1,6 @@
 package com.quadient.migration.api.dto.migrationmodel
 
+import com.quadient.migration.shared.TranslationIssue
 import com.quadient.migration.shared.AttachmentType
 import com.quadient.migration.shared.MetadataEntry
 import com.quadient.migration.shared.SkipOptions
@@ -18,6 +19,8 @@ data class Attachment @JvmOverloads constructor(
     var targetImageId: String? = null,
     override var created: Instant? = null,
     override var lastUpdated: Instant? = null,
+    override var originContent: String? = null,
+    override var translationIssues: List<TranslationIssue> = emptyList(),
 ) : MigrationObject, RefValidatable {
     override fun collectRefs(): Set<Ref> {
         return setOfNotNull(targetImageId?.let { ImageRef(it) })

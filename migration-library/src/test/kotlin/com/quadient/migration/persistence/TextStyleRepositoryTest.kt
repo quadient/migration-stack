@@ -88,7 +88,7 @@ class TextStyleRepositoryTest {
         // given
         val style1 = TextStyleBuilder("style1")
             .name("Text Style 1")
-            .customFields(mutableMapOf("field1" to "value1"))
+            .customFields(mutableMapOf("field1" to "value1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("origin1"))
             .definition {
                 foregroundColor("#FF0000")

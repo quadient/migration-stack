@@ -116,6 +116,8 @@ class DisplayRuleBuilder(id: String) : DtoBuilderBase<DisplayRule, DisplayRuleBu
             subject = subject,
             originLocations = originLocations,
             customFields = customFields,
+            originContent = originContent,
+            translationIssues = translationIssues,
             definition = definition,
             targetId = targetId?.let { DisplayRuleRef(it) },
             variableStructureRef = variableStructureRef,

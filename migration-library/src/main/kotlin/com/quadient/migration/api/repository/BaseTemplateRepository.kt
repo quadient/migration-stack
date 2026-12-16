@@ -31,6 +31,8 @@ class BaseTemplateRepository(
             id = row[BaseTemplateTable.id].value,
             name = row[BaseTemplateTable.name],
             customFields = CustomFieldMap(row[BaseTemplateTable.customFields].toMutableMap()),
+            originContent = row[BaseTemplateTable.originContent],
+            translationIssues = row[BaseTemplateTable.translationIssues],
             lastUpdated = row[BaseTemplateTable.lastUpdated],
             created = row[BaseTemplateTable.created],
             originLocations = row[BaseTemplateTable.originLocations],
@@ -66,6 +68,8 @@ class BaseTemplateRepository(
                 it[BaseTemplateTable.name] = dto.name
                 it[BaseTemplateTable.originLocations] = existingItem?.originLocations.concat(dto.originLocations).distinct()
                 it[BaseTemplateTable.customFields] = dto.customFields.inner
+                it[BaseTemplateTable.originContent] = dto.originContent
+                it[BaseTemplateTable.translationIssues] = dto.translationIssues
                 it[BaseTemplateTable.created] = existingItem?.created ?: now
                 it[BaseTemplateTable.lastUpdated] = now
                 it[BaseTemplateTable.targetFolder] = dto.targetFolder
@@ -79,7 +83,7 @@ class BaseTemplateRepository(
         if (dtos.isEmpty()) return
 
         val columns = listOf(
-            "id", "project_name", "name", "origin_locations", "custom_fields",
+            "id", "project_name", "name", "origin_locations", "custom_fields", "origin_content", "translation_issues",
             "created", "last_updated", "target_folder", "pages", "variable_structure_ref"
         )
         val sql = createSql(columns, dtos.size)
@@ -100,6 +104,8 @@ class BaseTemplateRepository(
                 stmt.setString(index++, dto.name)
                 stmt.setArray(index++, it.createArrayOf("text", existingItem?.originLocations.concat(dto.originLocations).distinct().toTypedArray()))
                 stmt.setObject(index++, Json.encodeToString(dto.customFields.inner), Types.OTHER)
+                stmt.setString(index++, dto.originContent)
+                stmt.setObject(index++, Json.encodeToString(dto.translationIssues), Types.OTHER)
                 stmt.setTimestamp(index++, java.sql.Timestamp.from((existingItem?.created ?: now).toJavaInstant()))
                 stmt.setTimestamp(index++, java.sql.Timestamp.from(now.toJavaInstant()))
                 stmt.setString(index++, dto.targetFolder)

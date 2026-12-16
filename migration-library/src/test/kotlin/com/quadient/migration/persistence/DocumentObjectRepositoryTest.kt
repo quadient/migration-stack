@@ -50,7 +50,7 @@ class DocumentObjectRepositoryTest {
             }
             .build()
         val dto = DocumentObjectBuilder("id", DocumentObjectType.Section)
-            .customFields(mutableMapOf("f1" to "val1"))
+            .customFields(mutableMapOf("f1" to "val1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("test1", "test2"))
             .content(listOf(Paragraph("hi"), DocumentObjectRef("var"), table))
             .metadata("test") {
@@ -81,7 +81,7 @@ class DocumentObjectRepositoryTest {
         val block1 = DocumentObjectBuilder("block1", DocumentObjectType.Block)
             .internal(true)
             .baseTemplatePath("baseTemplate1")
-            .customFields(mutableMapOf("field1" to "value1"))
+            .customFields(mutableMapOf("field1" to "value1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("origin1"))
             .content(listOf(Paragraph("content1")))
             .internal(false)

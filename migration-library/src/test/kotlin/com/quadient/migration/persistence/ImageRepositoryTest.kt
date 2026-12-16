@@ -23,7 +23,7 @@ class ImageRepositoryTest {
     @Test
     fun roundtrip() {
         val dto = ImageBuilder("id")
-            .customFields(mutableMapOf("f1" to "val1"))
+            .customFields(mutableMapOf("f1" to "val1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("test1", "test2"))
             .targetFolder("someFolder")
             .metadata("test") {
@@ -50,7 +50,7 @@ class ImageRepositoryTest {
         // given
         val image1 = ImageBuilder("image1")
             .name("Image 1")
-            .customFields(mutableMapOf("field1" to "value1"))
+            .customFields(mutableMapOf("field1" to "value1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("origin1"))
             .targetFolder("folder1")
             .metadata("meta1") {
@@ -111,7 +111,7 @@ class ImageRepositoryTest {
     @Test
     fun `upsert tracks active status for new objects and does not insert it again for existing objects`() {
         val dto = ImageBuilder("id")
-            .customFields(mutableMapOf("f1" to "val1"))
+            .customFields(mutableMapOf("f1" to "val1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("test1", "test2"))
             .targetFolder("someFolder")
             .imageType(ImageType.Gif)
@@ -129,7 +129,7 @@ class ImageRepositoryTest {
     @Test
     fun `upsertBatch tracks active status for new objects and does not insert it again for existing objects`() {
         val dto1 = ImageBuilder("batch1")
-            .customFields(mutableMapOf("f1" to "val1"))
+            .customFields(mutableMapOf("f1" to "val1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("test1"))
             .targetFolder("someFolder")
             .imageType(ImageType.Gif)

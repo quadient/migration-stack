@@ -89,7 +89,7 @@ class ParagraphStyleRepositoryTest {
         // given
         val style1 = ParagraphStyleBuilder("style1")
             .name("Paragraph Style 1")
-            .customFields(mutableMapOf("field1" to "value1"))
+            .customFields(mutableMapOf("field1" to "value1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("origin1"))
             .definition {
                 defaultTabSize(10.0.millimeters())

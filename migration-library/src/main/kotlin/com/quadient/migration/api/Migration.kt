@@ -2,6 +2,7 @@ package com.quadient.migration.api
 
 import com.quadient.migration.api.repository.*
 import com.quadient.migration.service.LocalStorage
+import com.quadient.migration.service.ContentCollector
 import com.quadient.migration.service.RefCollector
 import com.quadient.migration.service.ReferenceValidator
 import com.quadient.migration.service.Storage
@@ -130,6 +131,7 @@ class Migration(val config: MigConfig, val projectConfig: ProjectConfig) {
         single<ReferenceValidator>()
         single<StylesValidator>()
         single<RefCollector>()
+        single<ContentCollector>()
         single<PreviewProvider>()
         single<InspireVariableStructureBuilder>()
         single<InspireBaseTemplateBuilder>()
@@ -164,6 +166,7 @@ class Migration(val config: MigConfig, val projectConfig: ProjectConfig) {
     val referenceValidator: ReferenceValidator by lazy { koin.get() }
     val stylesValidator: StylesValidator by lazy { koin.get() }
     val referenceCollector: RefCollector by lazy { koin.get() }
+    val contentCollector: ContentCollector by lazy { koin.get() }
     val pathProvider: ResourcePathProvider by lazy { koin.get() }
     val previewProvider: PreviewProvider by lazy { koin.get() }
     val storage: Storage by lazy { koin.get() }

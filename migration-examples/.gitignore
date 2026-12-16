@@ -6,8 +6,10 @@ logs/
 **/sample-data/
 !src/main/groovy/com/quadient/migration/example/common/mapping/
 !src/main/groovy/com/quadient/migration/example/common/mapping/*.groovy
-!src/main/groovy/com/quadient/migration/example/common/report/
-!src/main/groovy/com/quadient/migration/example/common/report/*.groovy
+!src/main/groovy/com/quadient/migration/example/*/report/
+!src/main/groovy/com/quadient/migration/example/*/report/*.groovy
+!src/test/groovy/com/quadient/migration/example/*/report/
+!src/test/groovy/com/quadient/migration/example/*/report/*.groovy
 deploy/
 
 src/main/resources/active-project-config
