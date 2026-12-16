@@ -98,7 +98,7 @@ class InspireBaseTemplateBuilderTest {
         every { documentObjectBuilder.findSingleImage(any()) } returns null
         every { textStyleRepository.listAll() } returns emptyList()
         every { paragraphStyleRepository.listAll() } returns emptyList()
-        every { documentObjectBuilder.buildTextStyles(any(), any()) } just runs
+        every { documentObjectBuilder.buildTextStyles(any(), any(), any()) } just runs
         every { documentObjectBuilder.buildParagraphStyles(any(), any()) } just runs
     }
 
@@ -470,7 +470,7 @@ class InspireBaseTemplateBuilderTest {
         )
 
         // then
-        verify(exactly = 1) { documentObjectBuilder.buildTextStyles(any(), listOf(textStyle)) }
+        verify(exactly = 1) { documentObjectBuilder.buildTextStyles(any(), listOf(textStyle), true) }
         verify(exactly = 1) { documentObjectBuilder.buildParagraphStyles(any(), listOf(paragraphStyle)) }
     }
 
@@ -480,7 +480,7 @@ class InspireBaseTemplateBuilderTest {
         subject.buildBaseTemplate(BaseTemplateBuilder("BT_1").addPage { addArea("Body") }.build())
 
         // then
-        verify(exactly = 0) { documentObjectBuilder.buildTextStyles(any(), any()) }
+        verify(exactly = 0) { documentObjectBuilder.buildTextStyles(any(), any(), any()) }
         verify(exactly = 0) { documentObjectBuilder.buildParagraphStyles(any(), any()) }
     }
 

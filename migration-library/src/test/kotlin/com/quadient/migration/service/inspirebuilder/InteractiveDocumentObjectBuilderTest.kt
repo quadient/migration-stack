@@ -49,6 +49,7 @@ import com.quadient.migration.shared.ContentPlacement
 import com.quadient.migration.shared.DataType
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.DocumentObjectType.*
+import com.quadient.wfdxml.WfdXmlBuilder
 import com.quadient.migration.shared.GridAlignment
 import com.quadient.migration.shared.IcmPath
 import com.quadient.migration.shared.ImageOptions
@@ -1634,6 +1635,69 @@ class InteractiveDocumentObjectBuilderTest {
         }
         layout["TextStyle"].last { it["FontId"]?.stringValue() == tahomaId }["SubFont"].stringValue()
             .shouldBeEqualTo("Italic")
+    }
+
+    @Test
+    fun `text styles with fallback keep missing font node but point it to default font files`() {
+        every { ipsService.gatherFontData(any()) } returns
+            "Arial,Regular,icm://Interactive/tenant/Resources/Fonts/arial.ttf;" +
+            "Arial,Bold,icm://Interactive/tenant/Resources/Fonts/arialbd.ttf;"
+        val textStyles = listOf(aTextStyle("ts1", definition = aTextDef(fontFamily = "Arial Narrow", bold = true)))
+        val builder = WfdXmlBuilder()
+        val layout = builder.addLayout()
+
+        subject.buildTextStyles(layout, textStyles, fallbackToDefaultFont = true)
+
+        val result = xmlMapper.readTree(builder.build())["Layout"]["Layout"]
+        val fonts = result["Font"]
+        val narrowId = fonts.first { it["Name"]?.stringValue() == "Arial Narrow" }["Id"].stringValue()
+        val narrowFont = fonts.last { it["Id"].stringValue() == narrowId }
+        narrowFont["FontName"].stringValue().shouldBeEqualTo("Arial")
+        narrowFont["SubFont"]["Name"].stringValue().shouldBeEqualTo("Bold")
+        narrowFont["SubFont"]["FontLocation"].stringValue()
+            .shouldBeEqualTo("VCSLocation,icm://Interactive/tenant/Resources/Fonts/arialbd.ttf")
+        val styleId = result["TextStyle"].first { it["Name"]?.stringValue() == textStyles[0].nameOrId() }["Id"].stringValue()
+        val style = result["TextStyle"].last { it["Id"].stringValue() == styleId }
+        style["FontId"].stringValue().shouldBeEqualTo(narrowId)
+        style["SubFont"].stringValue().shouldBeEqualTo("Bold")
+    }
+
+    @Test
+    fun `text styles without fallback leave missing font without location`() {
+        every { ipsService.gatherFontData(any()) } returns "Arial,Regular,icm://Interactive/tenant/Resources/Fonts/arial.ttf;"
+        val textStyles = listOf(aTextStyle("ts1", definition = aTextDef(fontFamily = "Arial Narrow")))
+        val builder = WfdXmlBuilder()
+        val layout = builder.addLayout()
+
+        subject.buildTextStyles(layout, textStyles)
+
+        val fonts = xmlMapper.readTree(builder.build())["Layout"]["Layout"]["Font"]
+        val narrowId = fonts.first { it["Name"]?.stringValue() == "Arial Narrow" }["Id"].stringValue()
+        val narrowFont = fonts.last { it["Id"].stringValue() == narrowId }
+        narrowFont["FontName"].stringValue().shouldBeEqualTo("Arial Narrow")
+        narrowFont["SubFont"].shouldBeNull()
+    }
+
+    @Test
+    fun `hyperlink reuses fallback sub font of missing font`() {
+        every { ipsService.gatherFontData(any()) } returns
+            "Arial,Regular,icm://Interactive/tenant/Resources/Fonts/arial.ttf;" +
+            "Arial,Bold,icm://Interactive/tenant/Resources/Fonts/arialbd.ttf;"
+        val textStyle = aTextStyle("TS_Base", definition = aTextDef(fontFamily = "Arial Narrow", bold = true)).mock()
+        val builder = WfdXmlBuilder()
+        val layout = builder.addLayout()
+        subject.buildTextStyles(layout, listOf(textStyle), fallbackToDefaultFont = true)
+        val content = DocumentObjectBuilder("1", Block).paragraph {
+            text { styleRef(textStyle).content(listOf(Hyperlink("https://www.example.com", "Link"))) }
+        }.build().content
+
+        subject.buildDocumentContentAsFlows(layout, aVariableStructure(), content, languages = listOf("en"))
+
+        val result = xmlMapper.readTree(builder.build())["Layout"]["Layout"]
+        val styleId = result["TextStyle"].first { it["Name"]?.stringValue() == "${textStyle.nameOrId()}_url_1" }["Id"].stringValue()
+        val style = result["TextStyle"].last { it["Id"].stringValue() == styleId }
+        style["FontId"].stringValue().shouldBeEqualTo("Fonts.Arial Narrow")
+        style["SubFont"].stringValue().shouldBeEqualTo("Bold")
     }
 
     @Test
