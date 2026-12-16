@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Fixed
 
+- Base templates with content no longer depend on IPS system fonts for fonts missing in ICM; such fonts keep their name
+  but use the default font files
+
 ## [17.0.35] - 2026-12-15
 
 ### Added

@@ -57,6 +57,8 @@ import com.quadient.migration.shared.TableAction
 import com.quadient.migration.shared.TableAlignment
 import com.quadient.wfdxml.WfdXmlBuilder
 import com.quadient.wfdxml.api.layoutnodes.Flow
+import com.quadient.wfdxml.api.layoutnodes.Font
+import com.quadient.wfdxml.api.layoutnodes.font.SubFont
 import com.quadient.wfdxml.api.layoutnodes.email.EmailComponentGrid
 import com.quadient.migration.shared.ColumnDistribution
 import com.quadient.wfdxml.api.layoutnodes.Image as WfdXmlImage
@@ -462,7 +464,7 @@ abstract class InspireDocumentObjectBuilder(
         )
     }
 
-    fun buildTextStyles(layout: Layout, textStyleModels: List<TextStyle>) {
+    fun buildTextStyles(layout: Layout, textStyleModels: List<TextStyle>, fallbackToDefaultFont: Boolean = false) {
         resolveDefaultFont(layout, icmDataCache)
 
         for (styleModel in textStyleModels) {
@@ -473,17 +475,20 @@ abstract class InspireDocumentObjectBuilder(
 
             val definition = styleModel.resolve().definition
             val textStyle = layout.addTextStyle().setName(styleModel.nameOrId())
-            applyTextStyleProperties(layout, textStyle, definition)
+            applyTextStyleProperties(layout, textStyle, definition, fallbackToDefaultFont)
         }
     }
 
-    private fun applyTextStyleProperties(layout: Layout, textStyle: WfdXmlTextStyle, definition: TextStyleDefinition) {
+    private fun applyTextStyleProperties(
+        layout: Layout, textStyle: WfdXmlTextStyle, definition: TextStyleDefinition, fallbackToDefaultFont: Boolean = false,
+    ) {
         val fontFamily = definition.fontFamily ?: icmDataCache.defaultFontName
 
         val font = getFontByName(layout, fontFamily) ?: layout.addFont().setName(fontFamily).setFontName(fontFamily)
         textStyle.setFont(font)
 
         val subFont = upsertSubFont(icmDataCache, font, definition.bold, definition.italic)
+            ?: if (fallbackToDefaultFont) upsertDefaultFontSubFont(font, definition.bold, definition.italic) else null
         if (subFont != null) {
             textStyle.setSubFont(subFont)
         }
@@ -503,6 +508,19 @@ abstract class InspireDocumentObjectBuilder(
         }
 
         definition.foregroundColor?.let { colorModel -> textStyle.setFillStyle(colorModel.resolve(layout)) }
+    }
+
+    private fun upsertDefaultFontSubFont(font: Font, isBold: Boolean, isItalic: Boolean): SubFont? {
+        val defaultFontName = icmDataCache.defaultFontName
+        val subFont = upsertSubFont(icmDataCache, font, isBold, isItalic, sourceFontName = defaultFontName)
+        if (subFont == null) {
+            logger.warn("Font '{}' and default font '{}' were not found in ICM fonts.", font.name, defaultFontName)
+            return null
+        }
+
+        logger.warn("Font '{}' was not found in ICM fonts, its location is set to default font '{}'.", font.name, defaultFontName)
+        font.setFontName(defaultFontName)
+        return subFont
     }
 
     fun buildParagraphStyles(layout: Layout, paragraphStyleModels: List<ParagraphStyle>) {

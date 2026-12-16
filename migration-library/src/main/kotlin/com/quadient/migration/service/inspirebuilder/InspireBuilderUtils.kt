@@ -276,12 +276,14 @@ fun resolveDefaultFont(layout: Layout, icmDataCache: IcmDataCache): Font {
     return defaultFont
 }
 
-fun upsertSubFont(icmDataCache: IcmDataCache, font: Font, isBold: Boolean, isItalic: Boolean): SubFont? {
+fun upsertSubFont(
+    icmDataCache: IcmDataCache, font: Font, isBold: Boolean, isItalic: Boolean, sourceFontName: String = font.name,
+): SubFont? {
     val subFontName = buildFontName(isBold, isItalic)
 
-    val fontLocation = icmDataCache.font[FontKey(font.name, subFontName)]
-        ?: icmDataCache.font[FontKey(font.name, buildFontName(bold = false, italic = false))]
-        ?: return null
+    val fontLocation = icmDataCache.font[FontKey(sourceFontName, subFontName)]
+        ?: icmDataCache.font[FontKey(sourceFontName, buildFontName(bold = false, italic = false))]
+        ?: return font.subFonts.firstOrNull { it.name == subFontName }
 
     font.subFonts.removeAll { it.name == subFontName }
     return font.addSubfont().setName(subFontName).setBold(isBold).setItalic(isItalic)

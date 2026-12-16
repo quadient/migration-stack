@@ -65,6 +65,13 @@ class InspireBaseTemplateBuilder(
 
         resolveDefaultFont(layout, icmDataCache)
 
+        if (contents.isNotEmpty()) {
+            documentObjectBuilder.buildTextStyles(
+                layout, textStyleRepository.listAll().filter { it.targetId == null }, fallbackToDefaultFont = true,
+            )
+            documentObjectBuilder.buildParagraphStyles(layout, paragraphStyleRepository.listAll().filter { it.targetId == null })
+        }
+
         val variableStructure = lazy { variableStructureBuilder.initVariableStructure(layout, variableStructureId) }
         val contentByFlowName = contents.associateBy { it.flowName }
         val languages = documentObjectBuilder.collectLanguages(contents.flatMap { it.content })
@@ -122,11 +129,6 @@ class InspireBaseTemplateBuilder(
                     mainFlowSize = areaSize
                 }
             }
-        }
-
-        if (contents.isNotEmpty()) {
-            documentObjectBuilder.buildTextStyles(layout, textStyleRepository.listAll().filter { it.targetId == null })
-            documentObjectBuilder.buildParagraphStyles(layout, paragraphStyleRepository.listAll().filter { it.targetId == null })
         }
 
         mainFlow?.let { layout.pages.setMainFlow(it) }
