@@ -18,11 +18,10 @@ images, ...) in the migration database; the rest of the migration stack deploys 
 
 - **Every format is different.** Decide the approach from the actual samples, not from another parser. The examples
   reference shows how one parser solved specific problems — take ideas from it, do not copy its structure.
-- **Coverage over perfection.** A parser that handles 90 % of the content well and makes the remaining 10 % visible
-  beats one that handles 100 % of a few samples and silently loses content elsewhere.
-- **Never drop content silently.** When something cannot be translated, keep a trace in the model (skip with a reason,
-  a skipped display rule without definition that keeps the source in `originContent`, a custom field) and log a
-  warning with the source location.
+- **Translate everything, hide nothing.** Aim to translate all content of the samples, knowing the parser is only as
+  complete as the samples (or format documentation) it was written from. Whatever it cannot translate, whether a
+  construct the target cannot express or one it first meets in files beyond the samples, leaves a trace in the model;
+  drop only what you classified as noise. See [Handling what the parser does not support](#handling-what-the-parser-does-not-support).
 - **Verify by running.** A parser is not done until it ran against the samples and you inspected what it stored.
 
 ## Workflow
@@ -31,9 +30,12 @@ images, ...) in the migration database; the rest of the migration stack deploys 
 
 - Ask for (or locate) samples, the format name and the expected scope: analysis only, a basic parser (e.g. text,
   paragraphs, styles) or a complete one. Do not invent source data.
-- Survey **all** samples, not just one: list the structures that occur (element/tag/record types, field kinds,
-  expression syntax, layout constructs) with counts. A small throwaway script is usually the fastest way. This
-  inventory drives the mapping and shows early which constructs are rare and which matter.
+- Survey **all** samples, not just one: list the structures that occur (element/tag/record types, attributes, field
+  kinds, expression syntax, layout constructs) with counts. A small throwaway script is usually the fastest way. This
+  inventory drives the mapping, shows early which constructs are rare and which matter, and is where you first sort
+  constructs into the [buckets](#classify-every-construct).
+- Write the naive source extractor for the [content coverage check](#content-coverage-check) now; it is
+  small, and it measures every slice that follows.
 - Look for existing tools for the format (libraries already on the classpath — e.g. Apache POI for Office files —
   or public specs) before writing low-level parsing.
 
@@ -59,7 +61,8 @@ for file layout and the [Migration API](references/MIGRATION-API.md) for builder
 ### 4. Run and verify
 
 See [Running and verifying](#running-and-verifying). After each run check: the script finished, warnings make sense,
-object counts match the inventory, and a few objects inspected in detail look right.
+object counts match the inventory, the content coverage check shows no unexplained missing content, and a few
+objects inspected in detail look right.
 
 ### 5. Test
 
@@ -70,8 +73,77 @@ files, and use `com.quadient.migration.example.Utils.mockMigration()` as the mig
 
 ### 6. Report back
 
-Summarise what is covered, what is skipped or approximated (and how it is marked in the model), and what remains
-open. Point out source constructs that need a decision from the user.
+Summarise what is covered, what is skipped or approximated (and how it is marked in the model), the coverage
+numbers, and what remains open. Point out source constructs that need a decision from the user.
+
+## Handling what the parser does not support
+
+Unsupported content is not handled by "store everything that is not translated as skipped". Most of what a parser
+does not translate is not lost at all, and recording all of it would bury the few losses that matter. Classify
+first, then trace what is meaningful in the form that fits the loss. Expect to misjudge some cases; the coverage
+check and the traces are what make misjudgements visible and fixable.
+
+### Classify every construct
+
+Ask of each element, attribute or property: **if it were deleted from the source, would the output or the behavior
+(rendered result, conditions, data binding, pagination) change?**
+
+| Bucket | Meaning | Handling |
+|---|---|---|
+| Translated | Has a model counterpart | Build it |
+| Absorbed | No counterpart of its own, but feeds something translated (style inheritance, a section that becomes a page layout, a grouping wrapper) | Resolve it into what it feeds; no trace |
+| Noise | Deleting it changes nothing (editor metadata, revision IDs, cached rendering artefacts, values equal to the effective default, fallback copies) | Drop it, but only because it is on an explicit list |
+| Unsupported | Changes the output and cannot be expressed | Leave a trace (below) and log a warning with the location |
+| Unknown | Not classified yet | Treat as unsupported until classified |
+
+- **Ignore by list, report by default.** Dispatch over known constructs, keep a named set of ignored ones (each with a
+  short reason), and let the default branch warn and recurse into children. Never the reverse ("handle what I know,
+  ignore the rest") — that is how content disappears.
+- **Classify where the construct is used**, not only by its name: a bookmark is noise unless something references
+  it; an empty paragraph is spacing, an empty run is noise; an attribute is noise when it equals the inherited value
+  and meaningful when it overrides it. The parent decides too: the same run property is visible on a run and
+  invisible on a paragraph mark (`w:pPr/w:rPr`), so survey element paths, not bare element names.
+- **Alternative representations are a decision**, not unsupported content: pick the authoritative copy (modern vs.
+  fallback, authored vs. cached) and ignore the other deliberately.
+
+### Trace by kind of loss
+
+| What was lost | Trace |
+|---|---|
+| Content (text, image, field, include) | An internal block at its position, skipped with the source rendering (or a short description) as placeholder, `originContent` set to the source fragment, the reason naming the construct |
+| Logic (a condition) | A skipped display rule without definition, with `originContent` |
+| A whole object | `skip(placeholder, reason)` on that object, with `originContent` |
+| Part of a translated object (an approximated style property, a dropped wrapper meaning, content without a counterpart) | `addTranslationIssue(kind, message, data)` on the smallest addressable object |
+| Noise | Nothing |
+
+Issue kinds are stable keys `<format>:<category>:<detail>` (`docx:field:SEQ`, `xdp:element:exclGroup`) so the
+same kind aggregates across objects and runs. Custom fields stay for debugging details, not for losses.
+
+### Containers
+
+The meaning of a wrapper and its children are separate problems. `skip` removes the children too, so do not skip
+a container only because the container itself is unsupported:
+
+- **Modifier wrappers** (content control, lock, data binding, a repeat you cannot map): translate the children
+  normally inside an internal block named after the construct; record the lost meaning as a translation issue on the
+  block, and if the meaning was a condition, attach a skipped display rule.
+- **Containers whose children are meaningless without them** (chart data cache, preview of an embedded object):
+  one skipped block with a placeholder for the whole container; do not recurse.
+- **Unknown containers:** recurse by default so text gets through, then check the output — recursing into hidden
+  metadata produces garbage text, which the coverage check shows as extra content.
+- Nested unsupported constructs: report each level, but place one placeholder, at the outermost skip.
+
+### Degrade per instance, fail per object
+
+A construct supported for some values only (an expression with an unknown operator) falls back to its trace for
+that instance instead of throwing. Errors fail the object, not the run: catch per template, log, continue — one odd
+file must not hide the findings of the others.
+
+### When to record what
+
+Early in development most findings are "not handled yet" and change with every slice: keep them in the log and the
+coverage report. What remains when the parser is done is deliberate — untranslatable, ambiguous or approximated —
+and that is what must be persisted as skips, `originContent` and translation issues for the user's review.
 
 ## Running and verifying
 
@@ -113,13 +185,50 @@ If Gradle fails with "Unable to establish loopback connection" in a sandbox, add
 - **Mapping exports** (`Export Document Objects`, `Export Variables`, `Export Text Styles`, ... in `common/mapping/`)
   write CSVs of the stored objects, including skip flags and reasons — a quick overview without writing code.
 - **Reports** in `common/report/`: Complexity Report (per-object content metrics), Display Rule Report (translated vs.
-  untranslated rules with `originContent`).
+  untranslated rules with `originContent`), Content Coverage Report (below).
 - **A throwaway inspection script** using the repositories (`listAll`, `find`, `findUsages`) when you need to look at
   specific content. Keep it out of the parser's package and delete it when done. Prefer this over querying the DB
   directly.
 - Re-running the parser overwrites objects with the same IDs. Objects whose IDs changed between versions stay in the
   DB; to start clean, run `Destroy` (deletes all data of the project, asks for confirmation on stdin) — **only** with
   `--active-project-config` pointing to your agent copy, never with the user's config.
+
+### Content coverage check
+
+The structural approach has a blind spot: it only reports what the parser visits. A part the parser never opens
+(footnotes, text boxes, a second story) produces no warning at all. The coverage check compares content
+quantities of the source with the model, without rendering anything:
+
+1. **Source side, per format, written by you:** a deliberately naive extractor that shares no code with the parser
+   (unzip and take every text node, every text-bearing attribute, ...). It writes
+   `<DATA_DIR>/report/<project>-source-content.json`:
+
+   ```json
+   {"files": [{"file": "<what the parser writes to the root object's originLocations>",
+               "texts": ["<paragraph text>", "..."],
+               "counts": {"table": 2, "image": 1}}]}
+   ```
+
+   Count keys must match `ContentSummary.counts` keys (`paragraph`, `table`, `image`, `variable`, `condition`, ...);
+   include only counts that should match one to one.
+2. **Model side, generic:** run the `ContentCoverageReport` script (`--source-content <path>` to read another
+   file). For each source file it flattens the matching non-internal document objects through their references with
+   `migration.contentCollector` and compares words regardless of position: translated content, variable names and
+   ids, and image alternate texts count as translated; placeholders, `originContent` and translation issue data
+   count as traced; the rest is missing.
+3. **Read the result** (`<project>-content-coverage.csv` and `...-missing.csv`, also logged): every missing
+   phrase is either a parser gap (handle it or trace it) or noise the extractor over-reports (exclude it there, with
+   the reason in a comment). Aim for zero unexplained missing words; the traced share is what the user will review.
+   The same single word missing many times usually means the two sides spell one thing differently (a variable
+   path against its name, a symbol against its character), not lost content.
+
+The check sees text and the counts you provide, nothing else. Formatting and purely visual constructs (lines and
+shapes, image cropping and effects, borders, sub- and superscript) pass it silently; the attribute survey of step 1
+is the only net for them. When one maps one to one to the model, count it in the extractor (`shape`, ...) so the
+check covers it from then on.
+
+`report/DocxSourceContent.groovy` is an example extractor; `DocxContentCoverageTest` shows how to run the whole
+loop in memory with `mockMigration()` when the DB is not available.
 
 ### Deploying (optional, ask first)
 

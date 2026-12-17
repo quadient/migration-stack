@@ -143,7 +143,7 @@ Word IF fields (`IF {MERGEFIELD x} = "A" "then" "else"`) are tokenised and parse
   flat AND group;
 - nested IFs extend a *condition path*, so each leaf gets a rule ANDing all conditions leading to it;
 - the rule ID is a hash of the canonical condition text (`docx_if_…`), the readable condition is the rule name and
-  the `originContent` custom field.
+  its `originContent`.
 
 ### Recognising idioms
 
@@ -160,10 +160,25 @@ element that can carry it.
 
 ### What cannot be translated
 
-Unsupported fields inside IF branches or wrapping tables are logged and dropped in the current DOCX parser. When you
-cannot translate a condition, prefer a **skipped** display rule *without definition* that keeps the source text in
-`originContent` (see the API reference): the content keeps its condition reference, the Display Rule Report lists it
-as untranslated, and the skip placeholder makes it visible in Designer after deployment.
+When you cannot translate a condition, prefer a **skipped** display rule *without definition* that keeps the source
+text in `originContent` (see the API reference): the content keeps its condition reference, the Display Rule Report
+lists it as untranslated, and the skip placeholder makes it visible in Designer after deployment. (Unsupported fields
+nested inside IF branches are still logged and dropped in the current DOCX parser — a known gap.)
+
+### Unsupported content at its position
+
+A top-level Word field the parser does not know (`FORMTEXT`, `SEQ`, `REF`, ...) used to vanish together with the text
+the author saw. `DocxMergeFields.addUnsupportedField` now replaces it with a reference to an internal **skipped
+block**: the cached field result is the placeholder (so the output still shows what the author saw, marked as
+skipped in Designer), the field instruction is `originContent`, and the reason names the field type. The block ID
+hashes instruction and result, so identical fields share one block. Use the same pattern for any inline construct
+you cannot translate but whose position matters.
+
+### Content without a counterpart
+
+Footnotes and endnotes have no model counterpart yet. `parser/DocxNotes` records each one as a translation issue
+(`docx:footnote`, `docx:endnote`) with its text on the template, after filtering Word's separator notes as noise.
+The content is not deployed, but it is recorded and counted, not lost.
 
 ---
 
@@ -194,7 +209,8 @@ coordinates, sort by y, then x, when you need a reading order.
 
 Word's `AlternateContent` stores a floating object twice (modern DrawingML and a VML fallback);
 `DocxAnchoredAreas` emits only the modern one. Formats with fallbacks or cached results (Word field results after
-`separate` are ignored too) need an explicit decision about which copy is authoritative.
+`separate` are ignored too, except as the placeholder of an unsupported field) need an explicit decision about which
+copy is authoritative.
 
 ### Graceful fallbacks
 
@@ -220,6 +236,19 @@ a pragmatic shortcut rather than the intended use; keep such fields few and clea
 `DocxTemplateParser.parsePages` counts body elements it does not recognise into an `otherElements` custom field. A
 count alone does not say *what* was missed, though — record at least the kind of construct and where it occurred,
 so it can be found and decided on later.
+
+### Checking that nothing disappeared
+
+`report/DocxSourceContent.groovy` is the DOCX source extractor for the Content Coverage Report: a few dozen lines
+of StAX over the document, header, footer, footnote and endnote parts, collecting `w:t` text per paragraph and
+counting tables and images. It shares no code with the parser on purpose. Its two exclusions are noise found by
+running it, each with its reason in the code: `mc:Fallback` (repeats `mc:Choice`) and cached results of render-time
+fields (`PAGE`, `NUMPAGES`, `DATE`, ...).
+
+Running it on the DOCX samples found two silent losses in a parser that looked complete: footnotes (never read) and
+legacy form fields (dropped with their visible text). `DocxContentCoverageTest` runs the whole loop in memory —
+parse a sample with `mockMigration()`, store upserts in maps, collect, compare — and asserts that no source word is
+missing.
 
 ---
 

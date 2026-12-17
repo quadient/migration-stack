@@ -43,12 +43,19 @@ parser reads its variable marker regexes from it).
 - `addCustomField(key, value)` stores String metadata (serialize anything else). `addCustomField(key, value, condition)`
   adds it only when `condition` is true. Custom fields are for the user's insight and debugging: source details
   that help understand or trace an object (original style name, source attributes, ...).
+- `originContent(String)` keeps the source the object was made from (the original condition, the XML of an
+  untranslatable fragment, a field instruction). Set it on skipped objects always, and on translated objects when the
+  original helps review the translation (e.g. display rules).
+- `addTranslationIssue(kind, message, data)` records a meaningful part of the source that a translated object could
+  not carry: `kind` is a stable key `<format>:<category>:<detail>` (e.g. `docx:field:SEQ`), `message` explains what
+  is missing or approximated, `data` is the source fragment. See [Skip, origin and translation issues](#skip-origin-and-translation-issues).
 - Most builder methods do not accept `null` — check optional source values first.
 
 ### Top-level objects vs. content
 
-**Top-level objects** are stored in repositories and inherit `id`, `name`, `originLocations`, `customFields`:
-DocumentObject, Variable, VariableStructure, DisplayRule, TextStyle, ParagraphStyle, Image, Attachment.
+**Top-level objects** are stored in repositories and inherit `id`, `name`, `originLocations`, `customFields`,
+`originContent`, `translationIssues`: DocumentObject, Variable, VariableStructure, DisplayRule, TextStyle,
+ParagraphStyle, Image, Attachment.
 
 **Content elements** (Paragraph, Area, Table, FirstMatch, SelectByLanguage, RepeatedContent, ColumnLayout, Shape,
 barcodes, …) live inside a document object's `content` and have **no** `customFields`, `originLocations` or `name`
@@ -193,17 +200,17 @@ new DisplayRuleBuilder(ruleId)
                 new Binary(new Literal("status", LiteralDataType.Variable), BinOp.Equals,
                            new Literal("active", LiteralDataType.String))
         ], GroupOp.And, false)))
-        .addCustomField("originContent", sourceExpression)
+        .originContent(sourceExpression)
         .build()
 ```
 
 **Untranslatable conditions:** do not guess. Create the rule *without* a definition, keep the source expression in
-the `originContent` custom field, and **skip** it:
+`originContent`, and **skip** it:
 
 ```groovy
 new DisplayRuleBuilder(ruleId)
         .name(sourceExpression)
-        .addCustomField("originContent", sourceExpression)
+        .originContent(sourceExpression)
         .skip("Manual: ${sourceExpression}", "Unsupported function in condition")
         .build()
 ```
@@ -473,14 +480,37 @@ ID string, the ref or the object itself.
 .categorization("Category") { it.string("department", "Sales") }                     // also number, bool, date, validityRange
 ```
 
-## Skip
+## Skip, origin and translation issues
+
+Three ways to record what the parser could not translate, by how much was lost:
 
 ```groovy
-.skip("placeholder name", "why it cannot be migrated")
+// Nothing of the object can be translated: skip it, keep the source.
+new DocumentObjectBuilder(id, DocumentObjectType.Block)
+        .internal(true)
+        .originContent(sourceXml)
+        .skip("[Chart: Revenue 2024]", "Charts are not supported")   // placeholder, reason
+        .build()
+
+// The object is translated, but a meaningful part of the source is missing or approximated.
+templateBuilder.addTranslationIssue("docx:footnote", "Footnote is not translated", footnoteText)
+textStyleBuilder.addTranslationIssue("docx:border:dashDotStroked", "Border approximated as dashed", "dashDotStroked")
 ```
 
-Available on document objects, snippets, display rules, images and attachments. A skipped object is not deployed;
-the placeholder and reason are kept on the object and reported, so users see what still needs manual work.
+`skip(placeholder, reason)` is available on document objects, snippets, display rules, images and attachments. A
+skipped object is not deployed. A reference to a skipped block **with a placeholder** renders the placeholder text in
+its place (without one the reference is dropped), so an internal skipped block is the way to mark unsupported
+*content* at its exact position. Skipped pages, images and attachments show their placeholder similarly.
+
+Skip is a decision the user can change through the mappings; `originContent` and `translationIssues` are facts the
+parser rewrites on every run and the user does not edit. Issues attach to the smallest addressable object: a
+paragraph has none, so its block (or template) carries the issue.
+
+`migration.contentCollector.collect(documentObject)` returns a `ContentSummary` of an object and everything it
+references: `texts` (each tagged `Content`, `Variable` (name and id), `AlternateText`, `Placeholder`, `OriginContent` or
+`TranslationIssue`), `counts`
+per content kind (`paragraph`, `table`, `image`, `variable`, `condition`, `skipped`, `translationIssue`, ...) and the
+visited `objectIds`. The Content Coverage Report uses it.
 
 ## Validation
 
