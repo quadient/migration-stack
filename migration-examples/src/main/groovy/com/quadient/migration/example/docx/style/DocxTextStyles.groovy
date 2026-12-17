@@ -4,6 +4,7 @@ import com.quadient.migration.api.Migration
 import com.quadient.migration.api.dto.migrationmodel.builder.TextStyleBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.TextStyleDefinitionBuilder
 import com.quadient.migration.shared.Size
+import com.quadient.migration.shared.SuperOrSubscript
 import org.apache.poi.xwpf.usermodel.XWPFRun
 
 import static com.quadient.migration.example.docx.style.StyleChainResolver.resolveFirst
@@ -25,6 +26,17 @@ static String captureTextStyle(Migration migration, XWPFRun run, String fileName
             italic  : resolveFirst(rPrChain, StyleChainResolver.&resolveItalic) ?: false,
             color   : resolveFirst(rPrChain, StyleChainResolver.&resolveColor),
     ]
+    // Added only when set so that the ids of existing styles without them stay unchanged.
+    if (resolveFirst(rPrChain, StyleChainResolver.&resolveUnderline)) {
+        styleAttributes.underline = true
+    }
+    if (resolveFirst(rPrChain, StyleChainResolver.&resolveStrike)) {
+        styleAttributes.strikethrough = true
+    }
+    String vertAlign = resolveFirst(rPrChain, StyleChainResolver.&resolveVertAlign)
+    if (vertAlign in ["superscript", "subscript"]) {
+        styleAttributes.vertAlign = vertAlign
+    }
 
     String styleName = styleId
     if (context) {
@@ -40,6 +52,10 @@ static String captureTextStyle(Migration migration, XWPFRun run, String fileName
                 .size(Size.ofPoints(fontSize == -1 ? 10 : fontSize))
                 .bold(styleAttributes.bold as boolean)
                 .italic(styleAttributes.italic as boolean)
+                .underline(styleAttributes.underline == true)
+                .strikethrough(styleAttributes.strikethrough == true)
+                .superOrSubscript(styleAttributes.vertAlign == "superscript" ? SuperOrSubscript.Superscript
+                        : styleAttributes.vertAlign == "subscript" ? SuperOrSubscript.Subscript : SuperOrSubscript.None)
         String color = styleAttributes.color?.toString()
         if (color && color.matches("(?i)[0-9A-F]{6}")) {
             definition.foregroundColor('#' + color)

@@ -88,6 +88,7 @@ static List<DocumentObject> parsePages(Migration migration, File docxFile, Docum
     try {
         captureDocxFileProperties(doc, templateBuilder)
         setPdfMetadata(templateBuilder, doc)
+        DocxNotes.recordUntranslatedNotes(doc, templateBuilder, fileName)
         DocxImages.resetImageState()
 
         List<DocxPage> pages = DocxPageSections.groupIntoPages(DocxPageSections.splitIntoSections(doc))

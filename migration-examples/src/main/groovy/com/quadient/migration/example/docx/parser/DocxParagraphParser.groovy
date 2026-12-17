@@ -55,6 +55,12 @@ class ParagraphContentCollector {
             flushFields()
             DocxImages.processRunImages(migration, run, fileName, textBuilders, excludedImageEmbedIds)
         }
+        def shapes = DocxShapes.inlineShapes(run)
+        if (shapes) {
+            flushText()
+            flushFields()
+            shapes.each { DocxShapes.addInlineShape(migration, it, fileName, styleId, textBuilders) }
+        }
 
         if (run instanceof XWPFHyperlinkRun) {
             String url = hyperlinkUrl(run as XWPFHyperlinkRun)
@@ -95,6 +101,9 @@ class ParagraphContentCollector {
         containsFieldCode = true
         if (fieldState.depth == 0 && fieldChildren.any { DocxMergeFields.isFieldBegin(it) }) {
             flushText()
+        }
+        if (fieldChildren.isEmpty() && fieldState.insideFieldResult) {
+            fieldState.stack.last().addPart(new FieldTextPart(text: run.text(), styleId: styleId))
         }
         DocxMergeFields.handleFieldChildren(migration, fieldChildren, styleId, fieldState, textBuilders, fileName)
     }

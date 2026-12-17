@@ -11,6 +11,10 @@ import org.apache.poi.common.usermodel.PictureType
 import org.apache.poi.xwpf.usermodel.XWPFPicture
 import org.apache.poi.xwpf.usermodel.XWPFPictureData
 import org.apache.poi.xwpf.usermodel.XWPFRun
+import com.quadient.migration.shared.TranslationIssue
+import org.apache.xmlbeans.XmlObject
+import org.w3c.dom.Element
+import org.w3c.dom.Node
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -40,7 +44,9 @@ static void processRunImages(Migration migration, XWPFRun run, String fileName, 
         if (embedId && excludedEmbedIds.contains(embedId)) {
             return
         }
-        addImageRef(textBuilders, registerImageData(migration, data, fileName, resolveOptions(picture)))
+        String imageId = registerImageData(migration, data, fileName, resolveOptions(picture))
+        recordPictureIssues(migration, imageId, picture.CTPicture)
+        addImageRef(textBuilders, imageId)
     }
 
     DocxVmlImages.extract(run).each { VmlImageSource source ->
@@ -105,6 +111,58 @@ private static String registerImageBytes(Migration migration, byte[] imageBytes,
         imageIdByChecksum[checksum] = imageId
     }
     return imageId
+}
+
+// Crop and picture effects belong to a placement, while the image is shared by all placements of the same data, and
+// the model has neither. Each is recorded on the image so the review sees that a placement differs from the file.
+static void recordPictureIssues(Migration migration, String imageId, XmlObject placement) {
+    if (imageId == null || placement == null) {
+        return
+    }
+    List<TranslationIssue> issues = []
+    List<Element> elements = drawingElements(placement.domNode)
+
+    Element crop = elements.find { it.localName == "srcRect" }
+    Map<String, String> edges = [l: "left", t: "top", r: "right", b: "bottom"]
+            .findAll { attribute, side -> (crop?.getAttribute(attribute) ?: "0") != "0" }
+    if (edges) {
+        String description = edges.collect { attribute, side ->
+            String.format(Locale.ROOT, "%s %.1f%%", side, (crop.getAttribute(attribute) as double) / 1000d)
+        }.join(", ")
+        String data = edges.keySet().collect { "${it}=\"${crop.getAttribute(it)}\"" }.join(" ")
+        issues.add(new TranslationIssue("docx:image:crop", "Image is shown cropped (${description}); the model uses the whole image", data))
+    }
+
+    List<String> effects = elements.findAll { it.localName == "blip" }.collectMany { Element blip ->
+        childElements(blip).findAll { it.localName != "extLst" }*.localName
+    } + elements.findAll { it.localName == "imgEffect" }.collectMany { childElements(it)*.localName }
+    if (effects) {
+        issues.add(new TranslationIssue("docx:image:effect", "Picture effects are not translated: ${effects.join(', ')}", effects.join(" ")))
+    }
+
+    if (issues) {
+        def image = migration.imageRepository.find(imageId)
+        List<TranslationIssue> added = issues.findAll { !image.translationIssues.contains(it) }
+        if (added) {
+            image.translationIssues = image.translationIssues + added
+            migration.imageRepository.upsert(image)
+            added.each { log.warn "  Warning: ${it.message} ('${imageId}')" }
+        }
+    }
+}
+
+private static List<Element> drawingElements(Node node) {
+    List<Element> result = []
+    childElements(node).each { Element child ->
+        result.add(child)
+        result.addAll(drawingElements(child))
+    }
+    return result
+}
+
+private static List<Element> childElements(Node node) {
+    def children = node.childNodes
+    return (0..<children.length).collect { children.item(it) }.findAll { it instanceof Element } as List<Element>
 }
 
 private static ImageOptions resolveOptions(XWPFPicture picture) {
