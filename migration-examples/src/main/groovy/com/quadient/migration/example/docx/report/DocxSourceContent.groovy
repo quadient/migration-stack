@@ -1,6 +1,7 @@
 //! ---
 //! displayName: DOCX Source Content
 //! category: Report
+//! target: gradle
 //! description: Extracts the visible text and table and image counts of every input DOCX file, independently of the parser, into a source content JSON used by the Content Coverage Report.
 //! sourceFormat: DOCX
 //! ---

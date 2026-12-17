@@ -1,6 +1,7 @@
 //! ---
 //! displayName: Generate Sample Data
 //! category: Utils
+//! target: gradle
 //! description: Prints the field tree of a variable structure and optionally generates sample JSON data matching it. Arguments: --variable-structure-id <id> (defaults to the project's default or only structure), --values <values.json> mapping variable ids to a value or a list of values, --out <file> (defaults to 'sample-data/<project-name>_<structure-id>.json'), --array-size <n> for nested arrays and --top-array-size <n> for the outermost arrays (both default to 3). The JSON is written when --values or --out is given.
 //! ---
 package com.quadient.migration.example.common
