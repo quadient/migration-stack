@@ -25,6 +25,7 @@ import static com.quadient.migration.example.docx.parser.DocxParagraphParser.par
 import static com.quadient.migration.example.docx.parser.DocxBlocks.upsertBlock
 import static com.quadient.migration.example.docx.parser.DocxParagraphParser.warnUnterminatedField
 import static com.quadient.migration.example.docx.parser.DocxTableParser.parseTable
+import static com.quadient.migration.example.docx.parser.DocxImages.recordPictureIssues
 import static com.quadient.migration.example.docx.parser.DocxImages.registerImageData
 import static com.quadient.migration.example.docx.util.DocxUtils.emuToSize
 import static com.quadient.migration.example.docx.util.DocxUtils.twipsToPoints
@@ -131,6 +132,7 @@ class DocxHeaderFooters {
                     Size width = emuToSize(anchor.extent?.cx ?: 0L)
                     Size height = emuToSize(anchor.extent?.cy ?: 0L)
                     String imageId = registerImageData(migration, data, fileName, new ImageOptions(width, height))
+                    recordPictureIssues(migration, imageId, anchor)
                     if (imageId != null) {
                         areas.add(new AreaBuilder().imageRef(imageId)
                                 .position(resolveHeaderFooterAnchorPosition(anchor, page, flowPosition)).build())
@@ -258,6 +260,7 @@ class DocxHeaderFooters {
         Size width = emuToSize(picture.spPr?.xfrm?.ext?.cx ?: 0L)
         Size height = emuToSize(picture.spPr?.xfrm?.ext?.cy ?: 0L)
         String imageId = registerImageData(migration, data, fileName, new ImageOptions(width, height))
+        recordPictureIssues(migration, imageId, picture)
         if (imageId != null) {
             areas.add(new AreaBuilder().imageRef(imageId)
                     .position(new Position(flowPosition.x, flowPosition.y, width, height)).build())

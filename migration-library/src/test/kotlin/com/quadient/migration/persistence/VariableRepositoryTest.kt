@@ -16,7 +16,7 @@ class VariableRepositoryTest {
     @Test
     fun `roundtrip is correct`() {
         val dto = VariableBuilder("id")
-            .customFields(mutableMapOf("f1" to "val1"))
+            .customFields(mutableMapOf("f1" to "val1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("test1", "test2"))
             .dataType(DataType.Currency)
             .defaultValue("default value")
@@ -77,7 +77,7 @@ class VariableRepositoryTest {
         // given
         val var1 = VariableBuilder("var1")
             .name("Variable 1")
-            .customFields(mutableMapOf("field1" to "value1"))
+            .customFields(mutableMapOf("field1" to "value1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("origin1"))
             .dataType(DataType.String)
             .defaultValue("default1")

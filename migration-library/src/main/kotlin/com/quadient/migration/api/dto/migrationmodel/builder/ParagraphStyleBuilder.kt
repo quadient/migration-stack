@@ -31,6 +31,8 @@ class ParagraphStyleBuilder(id: String) : DtoBuilderBase<ParagraphStyle, Paragra
             name = name,
             originLocations = originLocations,
             customFields = customFields,
+            originContent = originContent,
+            translationIssues = translationIssues,
             definition = definition ?: ParagraphStyleDefinitionBuilder().build(),
             targetId = targetId,
         )

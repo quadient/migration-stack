@@ -1,5 +1,6 @@
 package com.quadient.migration.api.dto.migrationmodel
 
+import com.quadient.migration.shared.TranslationIssue
 import kotlin.time.Instant
 
 interface MigrationObject {
@@ -7,6 +8,8 @@ interface MigrationObject {
     var name: String?
     var originLocations: List<String>
     var customFields: CustomFieldMap
+    var originContent: String?
+    var translationIssues: List<TranslationIssue>
     val created: Instant?
     val lastUpdated: Instant?
 

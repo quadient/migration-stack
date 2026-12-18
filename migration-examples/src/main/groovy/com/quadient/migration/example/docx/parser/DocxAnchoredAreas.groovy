@@ -31,6 +31,7 @@ import javax.xml.transform.stream.StreamResult
 
 import static com.quadient.migration.example.docx.parser.DocxBlocks.blockName
 import static com.quadient.migration.example.docx.parser.DocxBlocks.upsertBlock
+import static com.quadient.migration.example.docx.parser.DocxImages.recordPictureIssues
 import static com.quadient.migration.example.docx.parser.DocxImages.registerImageData
 import static com.quadient.migration.example.docx.parser.DocxParagraphParser.parseParagraph
 import static com.quadient.migration.example.docx.util.DocxUtils.emuToSize
@@ -208,6 +209,7 @@ class DocxAnchoredAreas {
         if (imageId == null) {
             return null
         }
+        recordPictureIssues(migration, imageId, anchor)
         return new AreaBuilder().imageRef(imageId).position(position).build()
     }
 

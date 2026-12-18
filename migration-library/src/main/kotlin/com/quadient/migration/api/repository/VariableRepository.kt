@@ -26,6 +26,8 @@ class VariableRepository(projectName: ProjectName) : Repository<Variable>(Variab
             name = row[VariableTable.name],
             originLocations = row[VariableTable.originLocations],
             customFields = CustomFieldMap(row[VariableTable.customFields].toMutableMap()),
+            originContent = row[VariableTable.originContent],
+            translationIssues = row[VariableTable.translationIssues],
             lastUpdated = row[VariableTable.lastUpdated],
             created = row[VariableTable.created],
             dataType = DataType.valueOf(row[VariableTable.dataType]),
@@ -53,6 +55,8 @@ class VariableRepository(projectName: ProjectName) : Repository<Variable>(Variab
                 it[VariableTable.name] = dto.name
                 it[VariableTable.originLocations] = existingItem?.originLocations.concat(dto.originLocations).distinct()
                 it[VariableTable.customFields] = dto.customFields.inner
+                it[VariableTable.originContent] = dto.originContent
+                it[VariableTable.translationIssues] = dto.translationIssues
                 it[VariableTable.created] = existingItem?.created ?: now
                 it[VariableTable.lastUpdated] = now
                 it[VariableTable.dataType] = dto.dataType.toString()
@@ -65,7 +69,7 @@ class VariableRepository(projectName: ProjectName) : Repository<Variable>(Variab
         if (dtos.isEmpty()) return
 
         val columns = listOf(
-            "id", "project_name", "name", "origin_locations", "custom_fields",
+            "id", "project_name", "name", "origin_locations", "custom_fields", "origin_content", "translation_issues",
             "created", "last_updated", "data_type", "default_value"
         )
         val sql = createSql(columns, dtos.size)
@@ -82,6 +86,8 @@ class VariableRepository(projectName: ProjectName) : Repository<Variable>(Variab
                 stmt.setString(index++, dto.name)
                 stmt.setArray(index++, it.createArrayOf("text", existingItem?.originLocations.concat(dto.originLocations).distinct().toTypedArray()))
                 stmt.setObject(index++, Json.encodeToString(dto.customFields.inner), Types.OTHER)
+                stmt.setString(index++, dto.originContent)
+                stmt.setObject(index++, Json.encodeToString(dto.translationIssues), Types.OTHER)
                 stmt.setTimestamp(index++, java.sql.Timestamp.from((existingItem?.created ?: now).toJavaInstant()))
                 stmt.setTimestamp(index++, java.sql.Timestamp.from(now.toJavaInstant()))
                 stmt.setString(index++, dto.dataType.toString())

@@ -32,6 +32,8 @@ class VariableBuilder(id: String) : DtoBuilderBase<Variable, VariableBuilder>(id
             name = name,
             originLocations = originLocations,
             customFields = customFields,
+            originContent = originContent,
+            translationIssues = translationIssues,
             dataType = dataType ?: throw IllegalArgumentException("dataType is required"),
             defaultValue = defaultValue
         )

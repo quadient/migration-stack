@@ -29,6 +29,8 @@ class TextStyleBuilder(id: String) : DtoBuilderBase<TextStyle, TextStyleBuilder>
             name = name,
             originLocations = originLocations,
             customFields = customFields,
+            originContent = originContent,
+            translationIssues = translationIssues,
             definition = definition ?: TextStyleDefinitionBuilder().build(),
             targetId = targetId,
         )

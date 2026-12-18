@@ -47,7 +47,7 @@ class VariableStructureRepositoryTest {
 
     @Test
     fun `roundtrip is correct`() {
-        val dto = VariableStructureBuilder("id").customFields(mutableMapOf("f1" to "val1"))
+        val dto = VariableStructureBuilder("id").customFields(mutableMapOf("f1" to "val1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("test1", "test2")).targetFolder("folder").addVariable("var1", "Data.Test.Value")
             .addVariable("var2", "Data.Test.Value2").build()
 
@@ -65,7 +65,7 @@ class VariableStructureRepositoryTest {
         // given
         val struct1 = VariableStructureBuilder("struct1")
             .name("Variable Structure 1")
-            .customFields(mutableMapOf("field1" to "value1"))
+            .customFields(mutableMapOf("field1" to "value1")).originContent("<origin/>").addTranslationIssue("test:issue", "message", "<data/>")
             .originLocations(listOf("origin1"))
             .targetFolder("folder1")
             .addVariable("var1", "Data.Test.Value1")

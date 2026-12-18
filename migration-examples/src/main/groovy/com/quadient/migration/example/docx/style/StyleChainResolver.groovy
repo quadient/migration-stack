@@ -84,6 +84,32 @@ static Boolean resolveItalic(CTRPr rPr) {
     return resolveOnOffFlag(rPr?.getIList())
 }
 
+static Boolean resolveUnderline(CTRPr rPr) {
+    if (!rPr?.getUList()) return null
+    return rPr.getUList().get(0).getVal()?.toString() != "none"
+}
+
+static Boolean resolveStrike(CTRPr rPr) {
+    return resolveOnOffFlag(rPr?.getStrikeList())
+}
+
+static String resolveVertAlign(CTRPr rPr) {
+    if (!rPr?.getVertAlignList()) return null
+    return rPr.getVertAlignList().get(0).getVal()?.toString()
+}
+
+// Borders as "<side> <style> <size>" per drawn side; "none" when the paragraph explicitly has none.
+static String resolveParagraphBorders(CTPPrBase pPr) {
+    if (pPr?.isSetPBdr() != true) return null
+    def borders = pPr.getPBdr()
+    List<String> sides = ["top", "left", "bottom", "right", "between", "bar"].findResults { String side ->
+        def border = borders."$side"
+        String style = border?.val?.toString()
+        border == null || style in ["nil", "none"] ? null : "${side} ${style} ${border.sz ?: ''}".trim()
+    }
+    return sides ? sides.join(", ") : "none"
+}
+
 static String resolveColor(CTRPr rPr) {
     if (rPr?.getColorList()) {
         return colorValueToHex(rPr.getColorList().get(0).getVal())

@@ -51,6 +51,8 @@ class AttachmentBuilder(id: String) : DtoBuilderBase<Attachment, AttachmentBuild
             name = name,
             originLocations = originLocations,
             customFields = customFields,
+            originContent = originContent,
+            translationIssues = translationIssues,
             sourcePath = sourcePath,
             targetFolder = targetFolder,
             metadata = metadata,

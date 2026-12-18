@@ -53,6 +53,8 @@ class BaseTemplateBuilder(id: String) : DtoBuilderBase<BaseTemplate, BaseTemplat
             name = name,
             originLocations = originLocations,
             customFields = customFields,
+            originContent = originContent,
+            translationIssues = translationIssues,
             targetFolder = targetFolder,
             pages = builtPages,
             variableStructureRef = variableStructureRef,

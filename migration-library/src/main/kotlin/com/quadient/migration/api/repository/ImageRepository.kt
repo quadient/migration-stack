@@ -29,6 +29,8 @@ class ImageRepository(projectName: ProjectName, private val statusTrackingReposi
             name = row[ImageTable.name],
             originLocations = row[ImageTable.originLocations],
             customFields = CustomFieldMap(row[ImageTable.customFields].toMutableMap()),
+            originContent = row[ImageTable.originContent],
+            translationIssues = row[ImageTable.translationIssues],
             created = row[ImageTable.created],
             lastUpdated = row[ImageTable.created],
             sourcePath = row[ImageTable.sourcePath],
@@ -66,6 +68,8 @@ class ImageRepository(projectName: ProjectName, private val statusTrackingReposi
                 it[ImageTable.name] = dto.name
                 it[ImageTable.originLocations] = existingItem?.originLocations.concat(dto.originLocations).distinct()
                 it[ImageTable.customFields] = dto.customFields.inner
+                it[ImageTable.originContent] = dto.originContent
+                it[ImageTable.translationIssues] = dto.translationIssues
                 it[ImageTable.created] = existingItem?.created ?: now
                 it[ImageTable.lastUpdated] = now
                 it[ImageTable.sourcePath] = dto.sourcePath
@@ -84,7 +88,7 @@ class ImageRepository(projectName: ProjectName, private val statusTrackingReposi
         if (dtos.isEmpty()) return
 
         val columns = listOf(
-            "id", "project_name", "name", "origin_locations", "custom_fields",
+            "id", "project_name", "name", "origin_locations", "custom_fields", "origin_content", "translation_issues",
             "created", "last_updated", "source_path", "image_type", "options",
             "target_folder", "metadata", "skip", "alternate_text", "target_attachment_id"
         )
@@ -106,6 +110,8 @@ class ImageRepository(projectName: ProjectName, private val statusTrackingReposi
                 stmt.setString(index++, dto.name)
                 stmt.setArray(index++, it.createArrayOf("text", existingItem?.originLocations.concat(dto.originLocations).distinct().toTypedArray()))
                 stmt.setObject(index++, Json.encodeToString(dto.customFields.inner), Types.OTHER)
+                stmt.setString(index++, dto.originContent)
+                stmt.setObject(index++, Json.encodeToString(dto.translationIssues), Types.OTHER)
                 stmt.setTimestamp(index++, java.sql.Timestamp.from((existingItem?.created ?: now).toJavaInstant()))
                 stmt.setTimestamp(index++, java.sql.Timestamp.from(now.toJavaInstant()))
                 stmt.setString(index++, dto.sourcePath)

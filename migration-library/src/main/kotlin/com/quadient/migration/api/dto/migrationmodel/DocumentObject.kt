@@ -1,5 +1,6 @@
 package com.quadient.migration.api.dto.migrationmodel
 
+import com.quadient.migration.shared.TranslationIssue
 import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.MetadataEntry
 import com.quadient.migration.shared.SkipOptions
@@ -24,6 +25,8 @@ data class DocumentObject(
     val metadata: List<MetadataEntry> = emptyList(),
     val skip: SkipOptions,
     val subject: String?,
+    override var originContent: String? = null,
+    override var translationIssues: List<TranslationIssue> = emptyList(),
 ) : MigrationObject, RefValidatable {
     override fun collectRefs(): Set<Ref> {
         val contentRefs = content.flatMap {

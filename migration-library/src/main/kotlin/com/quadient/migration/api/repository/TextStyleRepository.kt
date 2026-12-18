@@ -43,6 +43,8 @@ class TextStyleRepository(projectName: ProjectName, private val statusTrackingRe
             name = row[TextStyleTable.name],
             originLocations = row[TextStyleTable.originLocations],
             customFields = CustomFieldMap(row[TextStyleTable.customFields].toMutableMap()),
+            originContent = row[TextStyleTable.originContent],
+            translationIssues = row[TextStyleTable.translationIssues],
             lastUpdated = row[TextStyleTable.lastUpdated],
             created = row[TextStyleTable.created],
             definition = definition,
@@ -75,6 +77,8 @@ class TextStyleRepository(projectName: ProjectName, private val statusTrackingRe
                 it[TextStyleTable.name] = dto.name
                 it[TextStyleTable.originLocations] = existingItem?.originLocations.concat(dto.originLocations).distinct()
                 it[TextStyleTable.customFields] = dto.customFields.inner
+                it[TextStyleTable.originContent] = dto.originContent
+                it[TextStyleTable.translationIssues] = dto.translationIssues
                 it[TextStyleTable.definition] = dto.definition.toDb()
                 it[TextStyleTable.targetId] = dto.targetId?.id
                 it[TextStyleTable.created] = existingItem?.created ?: now
@@ -87,7 +91,7 @@ class TextStyleRepository(projectName: ProjectName, private val statusTrackingRe
         if (dtos.isEmpty()) return
 
         val columns = listOf(
-            "id", "project_name", "name", "origin_locations", "custom_fields",
+            "id", "project_name", "name", "origin_locations", "custom_fields", "origin_content", "translation_issues",
             "created", "last_updated", "definition", "target_id"
         )
         val sql = createSql(columns, dtos.size)
@@ -108,6 +112,8 @@ class TextStyleRepository(projectName: ProjectName, private val statusTrackingRe
                 stmt.setString(index++, dto.name)
                 stmt.setArray(index++, it.createArrayOf("text", existingItem?.originLocations.concat(dto.originLocations).distinct().toTypedArray()))
                 stmt.setObject(index++, Json.encodeToString(dto.customFields.inner), Types.OTHER)
+                stmt.setString(index++, dto.originContent)
+                stmt.setObject(index++, Json.encodeToString(dto.translationIssues), Types.OTHER)
                 stmt.setTimestamp(index++, java.sql.Timestamp.from((existingItem?.created ?: now).toJavaInstant()))
                 stmt.setTimestamp(index++, java.sql.Timestamp.from(now.toJavaInstant()))
                 stmt.setObject(index++, Json.encodeToString(dto.definition.toDb()), Types.OTHER)

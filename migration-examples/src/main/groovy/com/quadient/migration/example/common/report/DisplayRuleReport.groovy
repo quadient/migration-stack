@@ -60,7 +60,7 @@ static void exportReport(Migration migration, List<DisplayRule> rules, Path expo
             builder.append("," + Csv.serialize(rule.definition != null))
             builder.append("," + Csv.serialize("$resultPrefix${error ?: warning ?: ""}".toString()))
             builder.append("," + Csv.serialize(rule.originLocations.join(";")))
-            builder.append("," + "\"${rule.customFields?.get("originContent")?.replace("\n", "\\n")?.replace("\"", "\\")}\"")
+            builder.append("," + Csv.serialize(rule.originContent ?: rule.customFields?.get("originContent")))
             writer.writeLine(builder.toString())
         }
     }

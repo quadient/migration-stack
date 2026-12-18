@@ -6,11 +6,15 @@ import com.quadient.migration.api.dto.migrationmodel.builder.ParagraphStyleDefin
 import com.quadient.migration.shared.Alignment
 import groovy.transform.Field
 import org.apache.poi.xwpf.usermodel.XWPFParagraph
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 import static com.quadient.migration.example.docx.style.StyleChainResolver.resolveFirst
 import static com.quadient.migration.example.docx.style.StyleChainResolver.resolveParagraphPropertyChain
 import static com.quadient.migration.example.docx.util.DocxUtils.calculateSHA
 import static com.quadient.migration.example.docx.util.DocxUtils.twipsToSize
+
+@Field static Logger log = LoggerFactory.getLogger(this.class.name)
 
 static String captureParagraphStyle(Migration migration, XWPFParagraph paragraph, String fileName, String styleId, String context) {
     List pPrChain = resolveParagraphPropertyChain(paragraph)
@@ -28,6 +32,11 @@ static String captureParagraphStyle(Migration migration, XWPFParagraph paragraph
             lineSpacingLine     : lineSpacing?.line ?: -1,
             lineSpacingRule     : lineSpacing?.lineRule ?: "none",
     ]
+    // Added only when set so that the ids of existing styles without borders stay unchanged.
+    String borders = resolveFirst(pPrChain, StyleChainResolver.&resolveParagraphBorders)
+    if (borders && borders != "none") {
+        styleAttributes.borders = borders
+    }
 
     if (paragraph.numID != null) {
         String numFmt = paragraph.numFmt
@@ -55,11 +64,16 @@ static String captureParagraphStyle(Migration migration, XWPFParagraph paragraph
                 .spaceAfter(twipsToSize(styleAttributes.spacingAfter as long))
         applyLineSpacing(definition, styleAttributes.lineSpacingRule.toString(), styleAttributes.lineSpacingLine as long)
 
+        String fullName = styleName + '_' + sha.substring(0, 3) + sha.takeRight(3)
         ParagraphStyleBuilder paragraphStyleBuilder = new ParagraphStyleBuilder(sha)
-                .name(styleName + '_' + sha.substring(0, 3) + sha.takeRight(3))
+                .name(fullName)
                 .originLocations([fileName])
                 .definition(definition.build())
         styleAttributes.each { paragraphStyleBuilder.addCustomField(it.key.toString(), it.value.toString()) }
+        if (styleAttributes.borders) {
+            paragraphStyleBuilder.addTranslationIssue("docx:paragraph:border", "Paragraph borders are not translated", styleAttributes.borders.toString())
+            log.warn "  Warning: Paragraph borders are not translated: ${styleAttributes.borders} ('${fullName}')"
+        }
         migration.paragraphStyleRepository.upsert(paragraphStyleBuilder.build())
     }
     return sha

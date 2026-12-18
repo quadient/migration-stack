@@ -43,6 +43,8 @@ object DocumentObjectTable : MigrationObjectTable("document_object") {
             targetFolder = result[targetFolder],
             originLocations = result[originLocations],
             customFields = CustomFieldMap(result[customFields].toMutableMap()),
+            originContent = result[originContent],
+            translationIssues = result[translationIssues],
             created = result[created],
             lastUpdated = result[lastUpdated],
             displayRuleRef = result[displayRuleRef]?.let { DisplayRuleRef(it) },

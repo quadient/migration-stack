@@ -1,5 +1,6 @@
 package com.quadient.migration.api.dto.migrationmodel
 
+import com.quadient.migration.shared.TranslationIssue
 import com.quadient.migration.shared.DisplayRuleDefinition
 import com.quadient.migration.shared.MetadataEntry
 import com.quadient.migration.shared.SkipOptions
@@ -21,6 +22,8 @@ data class DisplayRule @JvmOverloads constructor(
     val baseTemplate: BaseTemplateLocation? = null,
     val variableStructureRef: VariableStructureRef? = null,
     var skip: SkipOptions = SkipOptions(skipped = false, placeholder = null, reason = null),
+    override var originContent: String? = null,
+    override var translationIssues: List<TranslationIssue> = emptyList(),
 ) : MigrationObject, RefValidatable {
     override fun collectRefs(): Set<Ref> {
         val baseTemplateRef = baseTemplate as? BaseTemplateRef

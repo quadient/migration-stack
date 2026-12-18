@@ -50,7 +50,7 @@ class DocumentObjectRepository(projectName: ProjectName, private val statusTrack
 
         val columns = listOf(
             "id", "project_name", "type", "name", "content", "internal", "target_folder",
-            "origin_locations", "custom_fields", "created", "last_updated", "display_rule_ref",
+            "origin_locations", "custom_fields", "origin_content", "translation_issues", "created", "last_updated", "display_rule_ref",
             "variable_structure_ref", "base_template", "options", "pdf_metadata", "metadata", "skip", "subject"
         )
         val sql = createSql(columns, dtos.size)
@@ -77,6 +77,8 @@ class DocumentObjectRepository(projectName: ProjectName, private val statusTrack
                 stmt.setString(index++, dto.targetFolder)
                 stmt.setArray(index++, it.createArrayOf("text", existingItem?.originLocations.concat(dto.originLocations).distinct().toTypedArray()))
                 stmt.setObject(index++, Json.encodeToString(dto.customFields.inner), Types.OTHER)
+                stmt.setString(index++, dto.originContent)
+                stmt.setObject(index++, Json.encodeToString(dto.translationIssues), Types.OTHER)
                 stmt.setTimestamp(index++, java.sql.Timestamp.from((existingItem?.created ?: now).toJavaInstant()))
                 stmt.setTimestamp(index++, java.sql.Timestamp.from(now.toJavaInstant()))
                 stmt.setString(index++, dto.displayRuleRef?.id)
@@ -116,6 +118,8 @@ class DocumentObjectRepository(projectName: ProjectName, private val statusTrack
                 it[DocumentObjectTable.targetFolder] = dto.targetFolder
                 it[DocumentObjectTable.originLocations] = existingItem?.originLocations.concat(dto.originLocations).distinct()
                 it[DocumentObjectTable.customFields] = dto.customFields.inner
+                it[DocumentObjectTable.originContent] = dto.originContent
+                it[DocumentObjectTable.translationIssues] = dto.translationIssues
                 it[DocumentObjectTable.created] = existingItem?.created ?: now
                 it[DocumentObjectTable.lastUpdated] = now
                 it[DocumentObjectTable.displayRuleRef] = dto.displayRuleRef?.id

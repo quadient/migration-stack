@@ -31,6 +31,8 @@ class DisplayRuleRepository(projectName: ProjectName, private val statusTracking
             name = row[DisplayRuleTable.name],
             originLocations = row[DisplayRuleTable.originLocations],
             customFields = CustomFieldMap(row[DisplayRuleTable.customFields].toMutableMap()),
+            originContent = row[DisplayRuleTable.originContent],
+            translationIssues = row[DisplayRuleTable.translationIssues],
             lastUpdated = row[DisplayRuleTable.lastUpdated],
             created = row[DisplayRuleTable.created],
             definition = row[DisplayRuleTable.definition],
@@ -58,7 +60,7 @@ class DisplayRuleRepository(projectName: ProjectName, private val statusTracking
         if (dtos.isEmpty()) return
 
         val columns = listOf(
-            "id", "project_name", "name", "origin_locations", "custom_fields",
+            "id", "project_name", "name", "origin_locations", "custom_fields", "origin_content", "translation_issues",
             "created", "last_updated", "definition",
             "target_id", "internal", "subject", "target_folder",
             "base_template", "variable_structure_ref", "metadata", "skip"
@@ -79,6 +81,8 @@ class DisplayRuleRepository(projectName: ProjectName, private val statusTracking
                 stmt.setString(index++, dto.name)
                 stmt.setArray(index++, it.createArrayOf("text", existingItem?.originLocations.concat(dto.originLocations).distinct().toTypedArray()))
                 stmt.setObject(index++, Json.encodeToString(dto.customFields.inner), Types.OTHER)
+                stmt.setString(index++, dto.originContent)
+                stmt.setObject(index++, Json.encodeToString(dto.translationIssues), Types.OTHER)
                 stmt.setTimestamp(index++, java.sql.Timestamp.from((existingItem?.created ?: now).toJavaInstant()))
                 stmt.setTimestamp(index++, java.sql.Timestamp.from(now.toJavaInstant()))
                 stmt.setObject(index++, dto.definition?.let { Json.encodeToString(it) }, Types.OTHER)
@@ -110,6 +114,8 @@ class DisplayRuleRepository(projectName: ProjectName, private val statusTracking
                 it[DisplayRuleTable.name] = dto.name
                 it[DisplayRuleTable.originLocations] = existingItem?.originLocations.concat(dto.originLocations).distinct()
                 it[DisplayRuleTable.customFields] = dto.customFields.inner
+                it[DisplayRuleTable.originContent] = dto.originContent
+                it[DisplayRuleTable.translationIssues] = dto.translationIssues
                 it[DisplayRuleTable.created] = existingItem?.created ?: now
                 it[DisplayRuleTable.lastUpdated] = now
                 it[DisplayRuleTable.definition] = dto.definition

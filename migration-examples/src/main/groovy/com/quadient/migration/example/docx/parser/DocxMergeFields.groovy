@@ -5,12 +5,14 @@ import com.quadient.migration.api.dto.migrationmodel.DisplayRuleRef
 import com.quadient.migration.api.dto.migrationmodel.FirstMatch
 import com.quadient.migration.api.dto.migrationmodel.StringValue
 import com.quadient.migration.api.dto.migrationmodel.builder.DisplayRuleBuilder
+import com.quadient.migration.api.dto.migrationmodel.builder.DocumentObjectBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.ParagraphBuilder
 import com.quadient.migration.api.dto.migrationmodel.builder.VariableBuilder
 import com.quadient.migration.shared.BinOp
 import com.quadient.migration.shared.Binary
 import com.quadient.migration.shared.DataType
 import com.quadient.migration.shared.DisplayRuleDefinition
+import com.quadient.migration.shared.DocumentObjectType
 import com.quadient.migration.shared.Group
 import com.quadient.migration.shared.GroupOp
 import com.quadient.migration.shared.Literal
@@ -42,14 +44,22 @@ class FieldTablePart implements FieldPart {
 
 class WordField implements FieldPart {
     List<FieldPart> instructionParts = []
+    List<String> resultTexts = []
     String styleId
     boolean resultStarted = false
 
     void addPart(FieldPart part) {
-        // Only the instruction is interpreted; the cached field result (after "separate") is ignored.
+        // Only the instruction is interpreted; the cached field result (after "separate") is kept as text
+        // for the placeholder of an unsupported field.
         if (!resultStarted) {
             instructionParts.add(part)
+        } else if (part instanceof FieldTextPart) {
+            resultTexts.add(part.text)
         }
+    }
+
+    String resultText() {
+        return resultTexts.join("")
     }
 
     String instructionText() {
@@ -239,6 +249,7 @@ private static void resolveField(Migration migration, FieldParseState state, Lis
         if (field.containsTable()) {
             log.warn "  Warning: Unsupported field wrapping a table, its tables are dropped: '${instruction.trim()}'"
         }
+        addUnsupportedField(migration, textBuilders, fileName, instruction, field)
         return
     }
 
@@ -371,6 +382,30 @@ static void addSystemField(Migration migration, List<ParagraphBuilder.TextBuilde
             .variableRef(variableId))
 }
 
+// A field without a translation keeps its place as a skipped block: the cached result the author saw becomes the
+// placeholder, and the instruction is kept as origin content for whoever resolves it.
+private static void addUnsupportedField(Migration migration, List<ParagraphBuilder.TextBuilder> textBuilders, String fileName,
+                                        String instruction, WordField field) {
+    String trimmed = instruction.trim()
+    String keyword = trimmed.split(/\s+/)[0].toUpperCase()
+    if (!keyword) {
+        return
+    }
+    String result = field.resultText()
+    String id = "${fileName}_field_${sha256Hex(trimmed + "|" + result).take(12)}"
+    if (migration.documentObjectRepository.find(id) == null) {
+        migration.documentObjectRepository.upsert(new DocumentObjectBuilder(id, DocumentObjectType.Block)
+                .name("Field ${keyword}")
+                .internal(true)
+                .originLocations([fileName])
+                .originContent(trimmed)
+                .skip(result ?: "[${keyword}]", "Unsupported field: ${keyword}")
+                .build())
+    }
+    textBuilders.add(styledText(field.styleId).documentObjectRef(id))
+    log.warn "  Warning: Unsupported field kept as a skipped block '${id}': '${trimmed}'"
+}
+
 private static void ensureVariable(Migration migration, String variableId, String fileName) {
     if (migration.variableRepository.find(variableId) == null) {
         migration.variableRepository.upsert(new VariableBuilder(variableId)
@@ -388,7 +423,7 @@ static String upsertDisplayRule(Migration migration, List<IfCondition> condition
         migration.displayRuleRepository.upsert(new DisplayRuleBuilder(ruleId)
                 .name(canonical)
                 .originLocations([fileName])
-                .addCustomField("originContent", canonical)
+                .originContent(canonical)
                 .definition(parseConditions(conditions))
                 .build())
     }
