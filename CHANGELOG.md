@@ -8,10 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Added
 
+- Migration objects keep the source content they were made from (`originContent`) and the parts that could not be
+  translated (`translationIssues`), so untranslated content stays traceable after parsing
+- Content Coverage Report and DOCX Source Content scripts comparing the content of source files with the migration
+  model created from them
+- The write-parser agent skill classifies every source construct and traces untranslated content instead of dropping
+  it, and verifies parsers with the content coverage check
+
 ### Changed
+
+- Generate Sample Data is available as a Gradle task only
 
 ### Fixed
 
+- DOCX underline, strikethrough, superscript and subscript are translated. Content that cannot be translated is traced 
+  instead of dropped silently
 - Base templates with content no longer depend on IPS system fonts for fonts missing in ICM; such fonts keep their name
   but use the default font files
 
