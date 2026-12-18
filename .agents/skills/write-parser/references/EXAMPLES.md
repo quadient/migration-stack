@@ -287,6 +287,8 @@ explains which translation rule broke.
 - Pass shared parse state in a small state/context object (the DOCX parser's `FieldParseState`, `DocxBodyContent`)
   rather than many parameters or global variables; static mutable state (like the image checksum cache) must be
   reset per run.
+- A slashy string cannot end in a backslash (`/\\/` does not compile); use a quoted string (`'\\\\'`) or
+  `Pattern.quote`.
 - Builders in Groovy closures receive the nested builder as `it`; name it (`{ fb -> ... }`) when closures nest.
 - Prefer explicit types on helper method signatures — Groovy's dynamic dispatch can pick the wrong overload for
   `null` or mixed types (see the `storage.write` comment in `DocxImages`).

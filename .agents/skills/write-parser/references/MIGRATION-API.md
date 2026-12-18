@@ -304,7 +304,8 @@ Text run content: `string`, `variableRef`, `imageRef`, `attachmentRef`, `documen
 `hyperlink(url, displayText, alternateText)`, `table { }`, `firstMatch { }`, `qrCode { }`, `code39Barcode { }`.
 
 Standalone builders (`new ParagraphBuilder()`, `new ParagraphBuilder.TextBuilder()`) are handy when content is
-assembled by helper functions and passed around as lists before going into `.content(list)`.
+assembled by helper functions and passed around as lists before going into `.content(list)`, which blocks, areas,
+table cells, FirstMatch cases and repeated content accept (paragraphs take a list of text runs).
 
 ## Area
 

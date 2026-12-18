@@ -34,8 +34,10 @@ images, ...) in the migration database; the rest of the migration stack deploys 
   kinds, expression syntax, layout constructs) with counts. A small throwaway script is usually the fastest way. This
   inventory drives the mapping, shows early which constructs are rare and which matter, and is where you first sort
   constructs into the [buckets](#classify-every-construct).
-- Write the naive source extractor for the [content coverage check](#content-coverage-check) now; it is
-  small, and it measures every slice that follows.
+- Write the naive source extractor for the [content coverage check](#content-coverage-check) as early as you know
+  which parts of the source carry text; it is small, and it measures every slice that follows. For markup-like
+  formats that needs some understanding of the format first (escapes, aliases, which arguments are text), so expect
+  to refine its spelling rules after the first comparisons.
 - Look for existing tools for the format (libraries already on the classpath — e.g. Apache POI for Office files —
   or public specs) before writing low-level parsing.
 
@@ -47,7 +49,15 @@ For each relevant source construct decide its model counterpart, or that it is o
 - How are styles defined and inherited in the source, and how are they deduplicated?
 - How are data fields referenced, and is the data structure (variable structure, arrays) known?
 - Are there conditions/expressions, and which of them can be translated to display rules?
-- What is positioned (pages, areas) and what flows?
+- What is positioned (pages, areas) and what flows? If the page layout is not part of the input (a framework or
+  base document outside the samples), put the flow directly into the template; the base template of the project
+  config provides the pages.
+- Do source hierarchies overlap? A condition or loop that starts inside a paragraph and contains paragraph breaks
+  does not fit the model's tree (paragraph → text → content). Decide early how to split it (conditional text runs
+  where it stays inline, a FirstMatch or condition on whole paragraphs where it does not), and trace only where the
+  split changes the output.
+- Does a construct depend on context set elsewhere (parameters of a module call, a rebinding of the data a module
+  sees, styles defined in an included file)? Shared blocks have no call-site context, so decide what carries it.
 
 Share the mapping (or the open questions) with the user before building a large parser; it is the cheapest point to
 correct course.
@@ -62,7 +72,10 @@ for file layout and the [Migration API](references/MIGRATION-API.md) for builder
 
 See [Running and verifying](#running-and-verifying). After each run check: the script finished, warnings make sense,
 object counts match the inventory, the content coverage check shows no unexplained missing content, and a few
-objects inspected in detail look right.
+objects inspected in detail look right. Check effective values there (font, size, bold), not just presence: silent
+errors come from the format's implicit defaults and inheritance (an implicit parent style, a property that carries
+over to the next paragraph until reset, a unit measured from a different origin), and the coverage check cannot see
+them.
 
 ### 5. Test
 
@@ -102,7 +115,9 @@ Ask of each element, attribute or property: **if it were deleted from the source
 - **Classify where the construct is used**, not only by its name: a bookmark is noise unless something references
   it; an empty paragraph is spacing, an empty run is noise; an attribute is noise when it equals the inherited value
   and meaningful when it overrides it. The parent decides too: the same run property is visible on a run and
-  invisible on a paragraph mark (`w:pPr/w:rPr`), so survey element paths, not bare element names.
+  invisible on a paragraph mark (`w:pPr/w:rPr`), so survey element paths, not bare element names. A construct can
+  also change the meaning of content in *another* object (call arguments, a rebinding of the data a called module
+  sees); the text survives, so only a trace on the call makes the loss visible.
 - **Alternative representations are a decision**, not unsupported content: pick the authoritative copy (modern vs.
   fallback, authored vs. cached) and ignore the other deliberately.
 
@@ -118,6 +133,10 @@ Ask of each element, attribute or property: **if it were deleted from the source
 
 Issue kinds are stable keys `<format>:<category>:<detail>` (`docx:field:SEQ`, `xdp:element:exclGroup`) so the
 same kind aggregates across objects and runs. Custom fields stay for debugging details, not for losses.
+
+Record traces that carry content (placeholders, `originContent`, issue data with source text) once per occurrence,
+even when identical: the coverage check counts words, so merging two identical occurrences turns the second into
+missing content. Issues about formatting only may be merged per object.
 
 ### Containers
 
@@ -213,7 +232,8 @@ quantities of the source with the model, without rendering anything:
    include only counts that should match one to one.
 2. **Model side, generic:** run the `ContentCoverageReport` script (`--source-content <path>` to read another
    file). For each source file it flattens the matching non-internal document objects through their references with
-   `migration.contentCollector` and compares words regardless of position: translated content, variable names and
+   `migration.contentCollector`, stopping at objects that are roots of other source files (a called module is
+   checked against its own file) and compares words regardless of position: translated content, variable names and
    ids, and image alternate texts count as translated; placeholders, `originContent` and translation issue data
    count as traced; the rest is missing.
 3. **Read the result** (`<project>-content-coverage.csv` and `...-missing.csv`, also logged): every missing
