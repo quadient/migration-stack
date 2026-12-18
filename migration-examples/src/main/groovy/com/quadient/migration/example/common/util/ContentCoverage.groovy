@@ -9,7 +9,9 @@ import java.text.Normalizer
 class ContentCoverage {
     static List<String> words(String text) {
         if (text == null) return []
-        def normalized = Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT)
+        def normalized = Normalizer.normalize(text, Normalizer.Form.NFKC)
+                .replaceAll(/[\u00AD\u200B-\u200D\u2060\uFEFF]/, "")
+                .toLowerCase(Locale.ROOT)
         return normalized.split(/[^\p{L}\p{N}]+/).findAll { !it.isEmpty() } as List<String>
     }
 
@@ -82,7 +84,7 @@ class ContentCoverage {
         }
 
         String percent(int part) {
-            return sourceWords == 0 ? "100.0" : String.format(Locale.ROOT, "%.1f", part * 100.0 / sourceWords)
+            return sourceWords == 0 ? "" : String.format(Locale.ROOT, "%.1f", part * 100.0 / sourceWords)
         }
     }
 }

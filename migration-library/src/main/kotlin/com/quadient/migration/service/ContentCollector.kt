@@ -49,13 +49,17 @@ class ContentCollector(
     private val variableRepository: VariableRepository,
 ) {
     @JvmOverloads
-    fun collect(obj: DocumentObject, followReferences: Boolean = true): ContentSummary {
-        val walker = Walker(followReferences)
+    fun collect(
+        obj: DocumentObject,
+        followReferences: Boolean = true,
+        excludedObjectIds: Set<String> = emptySet(),
+    ): ContentSummary {
+        val walker = Walker(followReferences, excludedObjectIds)
         walker.collectObject(obj)
         return ContentSummary(walker.texts, walker.counts, walker.visited)
     }
 
-    private inner class Walker(private val followReferences: Boolean) {
+    private inner class Walker(private val followReferences: Boolean, private val excludedObjectIds: Set<String>) {
         val texts = mutableListOf<ContentText>()
         val counts = linkedMapOf<String, Int>()
         val visited = linkedSetOf<String>()
@@ -180,7 +184,7 @@ class ContentCollector(
         private fun collectDocumentObjectRef(ref: DocumentObjectRef) {
             count("documentObjectRef")
             ref.displayRuleRef?.let(::collectCondition)
-            if (!followReferences) return
+            if (!followReferences || ref.id in excludedObjectIds) return
 
             val target = documentObjectRepository.find(ref.id)
             if (target == null) count("unresolvedRef") else collectObject(target)

@@ -111,4 +111,21 @@ class ContentCollectorTest {
         summary.texts.map { it.text }.shouldBeEqualTo(listOf("Hello"))
         summary.counts.shouldBeEqualTo(mapOf("paragraph" to 1, "documentObjectRef" to 1))
     }
+
+    @Test
+    fun `counts but does not follow references to excluded objects`() {
+        documentObjectRepository.upsert(
+            DocumentObjectBuilder("module", DocumentObjectType.Block).paragraph { string("Module text") }.build()
+        )
+        val template = DocumentObjectBuilder("template", DocumentObjectType.Template)
+            .paragraph { string("Hello") }
+            .documentObjectRef("module")
+            .build()
+
+        val summary = collector.collect(template, true, setOf("module"))
+
+        summary.texts.map { it.text }.shouldBeEqualTo(listOf("Hello"))
+        summary.counts.shouldBeEqualTo(mapOf("paragraph" to 1, "documentObjectRef" to 1))
+        summary.objectIds.shouldBeEqualTo(setOf("template"))
+    }
 }

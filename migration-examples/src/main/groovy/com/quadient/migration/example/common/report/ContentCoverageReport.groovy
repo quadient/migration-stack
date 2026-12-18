@@ -35,6 +35,13 @@ def missingPath = PathUtil.dataDirPath(binding, "report", "${projectName}-conten
 
 def source = new JsonSlurper().parse(sourcePath.toFile())
 List<DocumentObject> candidates = migration.documentObjectRepository.listAll().findAll { it.internal != true }
+Map<String, List<DocumentObject>> matchedByFile = source.files.collectEntries { entry ->
+    [(entry.file as String): candidates.findAll { it.originLocations.contains(entry.file) }]
+}
+// Objects that are roots of other source files are counted as references only, not walked into.
+Map<String, Set<String>> rootsByFile = matchedByFile.collectEntries { file, matched ->
+    [(file): rootSummaries(migration, matched, [] as Set).keySet()]
+}
 
 reportPath.toFile().createParentDirectories()
 List<List<Object>> missingRows = []
@@ -46,7 +53,9 @@ Csv.withCsvWriter(reportPath) { writer ->
         List<String> texts = (entry.texts ?: []) as List<String>
         Map<String, Integer> sourceCounts = (entry.counts ?: [:]) as Map<String, Integer>
 
-        def summaries = rootSummaries(migration, candidates.findAll { it.originLocations.contains(file) })
+        def matched = matchedByFile[file]
+        def otherFileRoots = rootsByFile.findAll { it.key != file }.values().flatten().toSet() - matched*.id
+        def summaries = rootSummaries(migration, matched, otherFileRoots as Set<String>)
         def result = ContentCoverage.compare(texts, summaries.values().collectMany { it.texts })
         def counts = ContentCoverage.compareCounts(sourceCounts, ContentCoverage.mergeCounts(summaries.values()))
         def missing = result.missingPhrases.sort { -ContentCoverage.words(it).size() }
@@ -67,6 +76,8 @@ Csv.withCsvWriter(reportPath) { writer ->
 
         if (summaries.isEmpty()) {
             log.warn("${file}: no document object has this origin location")
+        } else if (result.sourceWords == 0) {
+            log.info("${file}: no source words; counts ${counts}")
         } else {
             log.info("${file}: ${result.percent(result.translatedWords)}% translated, ${result.percent(result.tracedWords)}% traced, ${result.missingWords} words missing; counts ${counts}")
         }
@@ -80,8 +91,10 @@ Csv.withCsvWriter(missingPath) { writer ->
 
 log.info("Content coverage report written to ${reportPath} and ${missingPath}")
 
-static Map<String, ContentSummary> rootSummaries(Migration migration, List<DocumentObject> matched) {
-    Map<String, ContentSummary> summaries = matched.collectEntries { [(it.id): migration.contentCollector.collect(it)] }
+static Map<String, ContentSummary> rootSummaries(Migration migration, List<DocumentObject> matched, Set<String> excludedObjectIds) {
+    Map<String, ContentSummary> summaries = matched.collectEntries {
+        [(it.id): migration.contentCollector.collect(it, true, excludedObjectIds)]
+    }
     return summaries.findAll { id, summary ->
         !summaries.any { otherId, other -> otherId != id && other.objectIds.contains(id) }
     }
